@@ -1,65 +1,48 @@
+﻿import { useRef } from 'react';
+import { useGSAP } from '@gsap/react';
+import gsap from 'gsap';
+
 const steps = [
-  {
-    number: '01',
-    icon: 'chat',
-    title: 'Discovery',
-    description: "We talk about your idea, goals, and timeline. No jargon, no BS, just a clear conversation about what you need and how I can help.",
-  },
-  {
-    number: '02',
-    icon: 'draw',
-    title: 'Design',
-    description: "I create mockups and prototypes you'll actually love before writing a single line of code. You see exactly what you're getting.",
-  },
-  {
-    number: '03',
-    icon: 'code',
-    title: 'Build',
-    description: "I develop your product using battle-tested, modern tech. You get regular updates, a transparent process, and zero guesswork about where things stand.",
-  },
-  {
-    number: '04',
-    icon: 'rocket_launch',
-    title: 'Launch & Support',
-    description: "I deploy, test, and provide ongoing support. Your product goes live stress-free, and I stick around to make sure everything runs smooth.",
-  },
+  { number: '01', title: 'First, we talk.', label: 'Discovery', description: 'Your idea, your goals, your timeline. We work out what matters, what is possible, and the smartest way to get there.' },
+  { number: '02', title: 'Then, we shape it.', label: 'Design', description: 'From the first wireframe to the final interaction, we give your idea a clear form. You see the vision before the build begins.' },
+  { number: '03', title: 'Now, we build.', label: 'Development', description: 'Thoughtful engineering with modern technology. Regular updates, real progress, and a product built to go the distance.' },
+  { number: '04', title: 'Ready for the world.', label: 'Launch & support', description: 'Tested, refined, and ready to launch. I stay involved after it goes live, making sure everything keeps working as it should.' },
 ];
 
 export default function Skills() {
+  const ref = useRef<HTMLElement>(null);
+  useGSAP(() => {
+    const mm = gsap.matchMedia();
+    mm.add('(min-width: 900px) and (prefers-reduced-motion: no-preference)', () => {
+      gsap.utils.toArray<HTMLElement>('.process-step', ref.current).forEach(step => {
+        gsap.fromTo(step, { opacity: 0.32 }, {
+          opacity: 1, ease: 'none',
+          scrollTrigger: { trigger: step, start: 'top 85%', end: 'top 55%', scrub: 0.35 },
+        });
+        gsap.fromTo(step.querySelector('.process-line'), { scaleX: 0 }, {
+          scaleX: 1, ease: 'none',
+          scrollTrigger: { trigger: step, start: 'top 75%', end: 'bottom 50%', scrub: 0.35 },
+        });
+      });
+    });
+    return () => mm.revert();
+  }, { scope: ref });
   return (
-    <section id="process" className="py-40 px-6 md:px-10 bg-surface-container-low">
-      <div className="max-w-screen-xl mx-auto">
-        <div className="mb-20">
-          <p className="geist text-[10px] tracking-[0.2em] text-primary mb-4">04 / PROCESS</p>
-          <h2 className="cormorant text-5xl md:text-6xl text-on-surface">How I Work</h2>
+    <section id="process" ref={ref} className="section-shell process-section">
+      <div className="process-layout">
+        <div className="process-heading">
+          <p className="eyebrow">04 / The process</p>
+          <h2>Good things<br />take <em>shape.</em></h2>
+          <p>A clear path from the first conversation to the final detail.</p>
+          <a href="#contact" className="text-link">Let's start with hello <span aria-hidden="true">↗</span></a>
         </div>
-
-        <div className="grid md:grid-cols-4 gap-8">
-          {steps.map((step, index) => (
-            <div key={step.number} className="group relative">
-              {/* Connector line (hidden on last item) */}
-              {index < steps.length - 1 && (
-                <div className="hidden md:block absolute top-6 left-[calc(100%+1rem)] w-[calc(100%-2rem)] h-[1px] bg-outline-variant/15" />
-              )}
-
-              <div className="border-t border-outline-variant/20 pt-8 group-hover:border-primary/40 transition-colors duration-700">
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="w-12 h-12 border border-outline-variant/20 flex items-center justify-center group-hover:border-primary/50 group-hover:bg-primary/5 transition-all duration-500">
-                    <span className="material-symbols-outlined text-xl text-on-surface-variant group-hover:text-primary transition-colors duration-500">
-                      {step.icon}
-                    </span>
-                  </div>
-                  <span className="geist text-[10px] tracking-[0.2em] text-outline-variant">{step.number}</span>
-                </div>
-
-                <h3 className="cormorant text-2xl md:text-3xl text-on-surface mb-4 group-hover:text-primary transition-colors duration-500">
-                  {step.title}
-                </h3>
-                <p className="manrope text-on-surface-variant font-light leading-relaxed text-sm">
-                  {step.description}
-                </p>
-              </div>
-            </div>
+        <div className="process-steps">
+          {steps.map(step => (
+            <article key={step.number} className="process-step">
+              <div className="process-rule"><span className="process-line" /></div>
+              <div className="process-step-label"><span className="eyebrow">{step.label}</span><span className="process-number">{step.number}</span></div>
+              <h3>{step.title}</h3><p>{step.description}</p>
+            </article>
           ))}
         </div>
       </div>

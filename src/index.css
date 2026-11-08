@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./site.css";
 
 @theme {
   --font-family-headline: 'Cormorant Garamond', serif;
@@ -46,8 +47,8 @@
 
 html {
   scroll-behavior: auto;
-  /* Prevent horizontal scroll on mobile */
-  overflow-x: hidden;
+  /* Prevent horizontal scroll on mobile. `clip` (not `hidden`) keeps position: sticky working. */
+  overflow-x: clip;
   width: 100%;
 }
 
@@ -58,7 +59,7 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: clip;
   width: 100%;
 }
 
@@ -82,9 +83,12 @@ body {
 
 
 /* ── FOUC Guard for GSAP reveals ─────────────── */
-/* Elements with .reveal start hidden; GSAP's autoAlpha animates them in */
-.reveal {
-  visibility: hidden;
+/* Elements with .reveal start hidden; GSAP's autoAlpha animates them in.
+   Reduced-motion users skip the animation, so never hide content for them. */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal {
+    visibility: hidden;
+  }
 }
 
 /* ── Custom Cursor ───────────────────────────── */

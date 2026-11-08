@@ -1,4 +1,4 @@
-import { useReveal } from '../hooks/useReveal';
+﻿import { useReveal } from '../hooks/useReveal';
 
 const services = [
   {
@@ -31,20 +31,20 @@ export default function Experience() {
   const revealRef = useReveal();
 
   return (
-    <section id="services" ref={revealRef} className="bg-surface-container-low py-40 px-6 md:px-10">
+    <section id="services" ref={revealRef} className="section-shell services-section">
       <div className="max-w-screen-xl mx-auto">
         <div className="mb-20 reveal">
           <p className="geist text-[10px] tracking-[0.2em] text-primary mb-4">02 / SERVICES</p>
-          <h2 className="cormorant text-5xl md:text-6xl text-on-surface">What I Build</h2>
+          <h2 className="cormorant text-5xl md:text-6xl text-on-surface">Built around your ambition.</h2>
         </div>
 
         <div className="grid md:grid-cols-2 gap-x-12 gap-y-16">
           {services.map((service, index) => (
             <div
               key={index}
-              className="group reveal border-t border-outline-variant/15 pt-8 hover:border-primary/40 transition-colors duration-700"
+              className="service-item group reveal border-t border-outline-variant/15 pt-8 hover:border-primary/40 transition-colors duration-700"
             >
-              <div className="flex items-start gap-5 mb-5">
+              <p className="service-index eyebrow">0{index + 1}</p><div className="flex items-start gap-5 mb-5">
                 <div className="w-12 h-12 border border-outline-variant/20 flex items-center justify-center group-hover:border-primary/50 group-hover:bg-primary/5 transition-all duration-500">
                   <span className="material-symbols-outlined text-xl text-on-surface-variant group-hover:text-primary transition-colors duration-500">
                     {service.icon}
@@ -78,3 +78,4 @@ export default function Experience() {
     </section>
   );
 }
+

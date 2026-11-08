@@ -1,194 +1,147 @@
-import { useRef, useEffect, useState } from 'react';
+﻿import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useFrameSequence } from '../hooks/useFrameSequence';
 
 gsap.registerPlugin(ScrollTrigger);
 
-// CONFIGURATION: Updated to WebP
-const frameCount = 120;
-const filePrefix = 'ezgif-frame-';
-const fileExtension = 'webp'; 
-const framesPath = '/';
+const INTRO_KEY = 'intro-seen';
+let introPlayed = false;
+
+// Play the intro once per session, and never for reduced motion or deep links (/#projects).
+function shouldPlayIntro() {
+  if (introPlayed || window.location.hash) return false;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  try { return !sessionStorage.getItem(INTRO_KEY); } catch { return true; }
+}
+
+const SCROLL_KEYS = [' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'];
 
 export default function Hero() {
-  const heroRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const videoWrapRef = useRef<HTMLDivElement>(null);
-  
-  const imagesRef = useRef<HTMLImageElement[]>([]);
-  const [firstFrameLoaded, setFirstFrameLoaded] = useState(false);
-  const [framesDownloaded, setFramesDownloaded] = useState(0);
+  const heroRef = useRef<HTMLElement>(null);
+  const loaderRef = useRef<HTMLDivElement>(null);
+  const percentRef = useRef<HTMLSpanElement>(null);
+  const [showLoader, setShowLoader] = useState(shouldPlayIntro);
+  const { canvasRef, frame, draw } = useFrameSequence();
 
-  const formatFrame = (index: number) => 
-    `${filePrefix}${index.toString().padStart(3, '0')}.${fileExtension}`;
-
-  /* ─── WebP Progressive Loading ─── */
-  useEffect(() => {
-    // 1. Load frame 1 immediately to reveal site
-    const firstImg = new Image();
-    const firstFrameUrl = `${framesPath}${formatFrame(1)}`;
-    firstImg.src = firstFrameUrl;
-    
-    firstImg.onload = () => {
-      imagesRef.current[0] = firstImg;
-      setFirstFrameLoaded(true);
-      setFramesDownloaded(1);
-      
-      // 2. Background load the rest
-      loadSequence();
+  /* Intro loader → curtain lifts → hero animates in */
+  useGSAP(() => {
+    if (!showLoader) return;
+    // Hold the page still while the intro plays (stops Lenis and native scrolling).
+    const block = (event: Event) => { event.preventDefault(); event.stopPropagation(); };
+    const blockKeys = (event: KeyboardEvent) => { if (SCROLL_KEYS.includes(event.key)) event.preventDefault(); };
+    const options = { capture: true, passive: false } as const;
+    document.addEventListener('wheel', block, options);
+    document.addEventListener('touchmove', block, options);
+    document.addEventListener('keydown', blockKeys, true);
+    const release = () => {
+      document.removeEventListener('wheel', block, options);
+      document.removeEventListener('touchmove', block, options);
+      document.removeEventListener('keydown', blockKeys, true);
     };
+    window.scrollTo(0, 0);
 
-    firstImg.onerror = () => {
-      console.error("Failed to load first frame at:", firstFrameUrl);
-    };
+    const counter = { value: 0 };
+    gsap.timeline({
+      onComplete: () => {
+        release();
+        introPlayed = true;
+        try { sessionStorage.setItem(INTRO_KEY, '1'); } catch { /* storage unavailable */ }
+        setShowLoader(false);
+      },
+    })
+      .from('.loader-letter', { yPercent: 110, duration: 0.7, stagger: 0.07, ease: 'power3.out' })
+      .to(counter, {
+        value: 100, duration: 1.3, ease: 'power2.inOut',
+        onUpdate: () => { if (percentRef.current) percentRef.current.textContent = `${Math.round(counter.value)}%`; },
+      }, 0.1)
+      .to('.loader-bar-fill', { scaleX: 1, duration: 1.3, ease: 'power2.inOut' }, 0.1)
+      .to('.loader-inner', { yPercent: -40, autoAlpha: 0, duration: 0.45, ease: 'power2.in' }, '+=0.15')
+      .to(loaderRef.current, { yPercent: -100, duration: 0.9, ease: 'power4.inOut' }, '-=0.15')
+      .from('.portal-stage', { scale: 0.4, autoAlpha: 0, transformOrigin: '51% 46%', duration: 1.3, ease: 'power3.out' }, '-=0.45')
+      .from('.hero-intro > *', { y: 40, autoAlpha: 0, duration: 0.9, stagger: 0.08, ease: 'power3.out' }, '<0.1')
+      .from('.hero-bottom', { autoAlpha: 0, duration: 0.6 }, '<0.4');
 
-    const loadSequence = async () => {
-      for (let i = 2; i <= frameCount; i++) {
-        // Yield to browser every 10 frames to keep the UI responsive
-        if (i % 10 === 0) await new Promise(r => setTimeout(r, 0));
-        
-        const img = new Image();
-        img.src = `${framesPath}${formatFrame(i)}`;
-        img.onload = () => {
-          imagesRef.current[i - 1] = img;
-          setFramesDownloaded(prev => prev + 1);
-        };
-      }
-    };
+    return release;
   }, []);
 
-  /* ─── Animation Logic ─── */
   useGSAP(() => {
-    if (!firstFrameLoaded || !canvasRef.current || !heroRef.current) return;
-
-    const canvas = canvasRef.current;
-    const context = canvas.getContext('2d', { alpha: false });
-    if (!context) return;
-
-    const state = { frame: 0 };
-
-    const render = (fIndex: number) => {
-      // Intelligent fallback: if frame isn't loaded yet, show the nearest previous one
-      let img = imagesRef.current[Math.floor(fIndex)];
-      if (!img) {
-        for (let i = Math.floor(fIndex); i >= 0; i--) {
-          if (imagesRef.current[i]) { 
-            img = imagesRef.current[i]; 
-            break; 
-          }
-        }
-      }
-      
-      if (!img || !img.complete) return;
-
-      const scale = Math.max(canvas.width / img.width, canvas.height / img.height);
-      const x = (canvas.width / 2) - (img.width / 2) * scale;
-      const y = (canvas.height / 2) - (img.height / 2) * scale;
-      
-      context.drawImage(img, x, y, img.width * scale, img.height * scale);
-    };
-
-    const handleResize = () => {
-      canvas.width = window.innerWidth * window.devicePixelRatio;
-      canvas.height = window.innerHeight * window.devicePixelRatio;
-      canvas.style.width = `${window.innerWidth}px`;
-      canvas.style.height = `${window.innerHeight}px`;
-      render(state.frame);
-    };
-
-    window.addEventListener('resize', handleResize);
-    handleResize();
-
-    const tl = gsap.timeline({
-      scrollTrigger: {
-        trigger: heroRef.current,
-        start: 'top top',
-        end: '+=450%',
-        pin: true,
-        scrub: 0.5,
-      }
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      const timeline = gsap.timeline({
+        scrollTrigger: {
+          trigger: heroRef.current,
+          start: 'top top',
+          end: () => `+=${window.innerHeight * (window.innerWidth < 768 ? 2.1 : 2.8)}`,
+          pin: true,
+          scrub: 0.35,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+        },
+      });
+      timeline
+        .to(frame.current, { value: 119, duration: 1, ease: 'none', onUpdate: draw }, 0)
+        .to('.hero-intro', { y: -70, autoAlpha: 0, duration: 0.19, ease: 'power1.in' }, 0.04)
+        .to('.portal-window', { clipPath: 'circle(85% at 51% 46%)', xPercent: 0, duration: 0.58, ease: 'power2.inOut' }, 0)
+        .fromTo('.hero-story', { y: 45, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.16 }, 0.32)
+        .to('.hero-story', { y: -45, autoAlpha: 0, duration: 0.13 }, 0.65)
+        .fromTo('.hero-outro', { y: 35, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.15 }, 0.78)
+        .to('.hero-shade', { opacity: 0.8, duration: 0.25 }, 0.75)
+        .to('.hero-scroll-cue', { opacity: 0, duration: 0.12 }, 0);
     });
-
-    tl.to(state, {
-      frame: frameCount - 1,
-      ease: 'none',
-      onUpdate: () => render(state.frame),
-    }, 0);
-
-    tl.to('.hero-content', { opacity: 0, y: -40, duration: 0.3 }, 0);
-    tl.to(videoWrapRef.current, { clipPath: 'circle(100% at 51% 46%)', duration: 1 }, 0);
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [firstFrameLoaded]);
-
-  const scrollToContact = () => {
-    const el = document.querySelector('#contact');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
-  };
+    return () => mm.revert();
+  }, { scope: heroRef });
 
   return (
-    <section ref={heroRef} className="relative h-screen overflow-hidden bg-[#050508]">
-      <div
-        ref={videoWrapRef}
-        className="absolute inset-0 z-0 bg-[#050508]"
-        style={{ 
-          clipPath: 'circle(15.5% at 51% 46%)',
-          opacity: firstFrameLoaded ? 1 : 0,
-          transition: 'opacity 0.8s ease-in-out'
-        }}
-      >
-        <canvas ref={canvasRef} className="w-full h-full object-cover" />
+    <>
+    {/* Portaled to <body> so it sits above the fixed header (main has its own z-index layer). */}
+    {showLoader && createPortal(
+      <div ref={loaderRef} className="intro-loader" aria-hidden="true">
+        <div className="loader-inner">
+          <p className="loader-name">
+            {'ZIMAAD'.split('').map((letter, i) => (
+              <span key={i} className="loader-letter-mask"><span className="loader-letter">{letter}</span></span>
+            ))}
+            <span className="loader-caret">_</span>
+          </p>
+          <div className="loader-meta">
+            <span className="loader-bar"><span className="loader-bar-fill" /></span>
+            <span ref={percentRef} className="eyebrow loader-percent">0%</span>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    )}
+    <section ref={heroRef} className="cinematic-hero" aria-label="Introduction">
+      <div className="portal-stage" aria-hidden="true">
+        <div className="portal-window">
+          <img src="/ezgif-frame-001.webp" alt="" className="portal-poster" fetchPriority="high" />
+          <canvas ref={canvasRef} />
+        </div>
       </div>
-
-      {/* Loading State Overlay (Only shown until frame 1 is ready) */}
-      {!firstFrameLoaded && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#050508]">
-          <div className="geist text-[10px] tracking-[0.4em] text-white/30 uppercase mb-4 animate-pulse">
-            Initializing Experience
-          </div>
-          <div className="w-48 h-[1px] bg-white/10 relative overflow-hidden">
-            <div className="absolute inset-0 bg-white/40" style={{
-              animation: 'shimmer 2s infinite linear',
-              background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)'
-            }} />
-          </div>
+      <div className="hero-shade" aria-hidden="true" />
+      <div className="hero-intro">
+        <h1 className="hero-name">Zimaad<span>Azhari<span className="name-period">.</span></span></h1>
+        <div className="hero-description">
+          <p>From a spark of an idea<br />to something people <em>use.</em></p>
+          <a href="#projects" className="text-link">Explore selected work <span aria-hidden="true">↗</span></a>
         </div>
-      )}
-
-      {/* Background Sync Progress (Subtle) */}
-      {framesDownloaded < frameCount && firstFrameLoaded && (
-        <div className="absolute bottom-6 left-6 z-50 geist text-[8px] tracking-[0.3em] text-white/10 uppercase">
-          Optimizing Sequence: {Math.round((framesDownloaded / frameCount) * 100)}%
-        </div>
-      )}
-
-      {firstFrameLoaded && (
-        <div className="hero-content relative z-10 flex flex-col justify-end px-6 md:px-14 pb-24 md:pb-32" style={{ minHeight: '100dvh' }}>
-          <div className="max-w-screen-xl mx-auto w-full">
-            <div className="hero-tagline flex items-center gap-3 mb-6">
-              <span className="w-6 h-[1px] bg-primary/60" />
-              <p className="geist text-[9px] md:text-[10px] tracking-[0.3em] text-white/60 uppercase">Co-Founder of Zimx Solutions LLP</p>
-            </div>
-            <h1 className="cormorant text-white mb-6" style={{ fontSize: 'clamp(3.5rem, 11vw, 13rem)', lineHeight: '0.88', fontWeight: 300 }}>
-              <span className="block overflow-hidden"><span className="hero-line block">Zimaad</span></span>
-              <span className="block overflow-hidden"><span className="hero-line block italic text-on-surface-variant/50">Azhari</span></span>
-            </h1>
-            <p className="hero-tagline manrope text-on-surface-variant/70 text-sm md:text-base max-w-lg leading-relaxed mb-8">
-              I design & build software, websites, and AI-powered tools for businesses ready to scale.
-            </p>
-            <button
-              onClick={scrollToContact}
-              className="hero-tagline group inline-flex items-center gap-3 bg-white text-black px-8 py-4 geist text-[10px] tracking-[0.3em] uppercase hover:bg-white/90 transition-all duration-500"
-            >
-              Start a Project
-              <span className="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform duration-300">arrow_forward</span>
-            </button>
-          </div>
-        </div>
-      )}
+      </div>
+      <div className="hero-story" aria-hidden="true">
+        <p className="eyebrow">A little perspective changes everything.</p>
+        <p className="story-title">Big ideas.<br /><em>Real-world impact.</em></p>
+      </div>
+      <div className="hero-outro" aria-hidden="true">
+        <p className="eyebrow">Design with intention. Build with purpose.</p>
+        <p className="story-title">Let's make<br /><em>what's next.</em></p>
+      </div>
+      <div className="hero-bottom">
+        <a href="#about" className="eyebrow hero-scroll-cue">Scroll to explore <span aria-hidden="true">↓</span></a>
+        <a href="#about" className="eyebrow skip-intro">Skip intro <span aria-hidden="true">↗</span></a>
+      </div>
     </section>
+    </>
   );
 }

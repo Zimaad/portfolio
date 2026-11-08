@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 
 const faqs = [
   {
@@ -35,7 +35,7 @@ export default function FAQ() {
   };
 
   return (
-    <section id="faq" className="py-40 px-6 md:px-10 bg-surface-container-low">
+    <section id="faq" className="section-shell faq-section">
       <div className="max-w-screen-xl mx-auto grid md:grid-cols-12 gap-16">
         <div className="md:col-span-4">
           <p className="geist text-[10px] tracking-[0.2em] text-primary mb-4">05 / FAQ</p>
@@ -52,7 +52,7 @@ export default function FAQ() {
               className="border-t border-outline-variant/15 last:border-b"
             >
               <button
-                onClick={() => toggle(index)}
+                onClick={() => toggle(index)} aria-expanded={openIndex === index} aria-controls={`faq-answer-${index}`} id={`faq-question-${index}`}
                 className="w-full py-7 flex justify-between items-center text-left group"
               >
                 <h3 className="cormorant text-xl md:text-2xl text-on-surface group-hover:text-primary transition-colors duration-300 pr-8">
@@ -68,17 +68,17 @@ export default function FAQ() {
                   add
                 </span>
               </button>
-              <div
+              <div id={`faq-answer-${index}`} role="region" aria-labelledby={`faq-question-${index}`} aria-hidden={openIndex !== index}
                 style={{
-                  maxHeight: openIndex === index ? '300px' : '0px',
+                  display: 'grid', gridTemplateRows: openIndex === index ? '1fr' : '0fr',
                   opacity: openIndex === index ? 1 : 0,
                   overflow: 'hidden',
-                  transition: 'max-height 0.5s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.3s ease',
+                  transition: 'grid-template-rows 0.5s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.3s ease',
                 }}
               >
-                <p className="manrope text-on-surface-variant font-light leading-relaxed pb-7 max-w-2xl">
+                <div className="min-h-0 overflow-hidden"><p className="manrope text-on-surface-variant font-light leading-relaxed pb-7 max-w-2xl">
                   {faq.answer}
-                </p>
+                </p></div>
               </div>
             </div>
           ))}
@@ -87,3 +87,4 @@ export default function FAQ() {
     </section>
   );
 }
+

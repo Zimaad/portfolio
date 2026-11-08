@@ -1,4 +1,4 @@
-import Hero from '../components/Hero'
+﻿import Hero from '../components/Hero'
 import About from '../components/About'
 import Skills from '../components/Skills'
 import Projects from '../components/Projects'
@@ -9,7 +9,7 @@ import Footer from '../components/Footer'
 
 export default function Home() {
   return (
-    <main className="relative z-10 w-full overflow-x-hidden">
+    <main id="main-content" className="home-page relative z-10 w-full">
       <Hero />
       <About />
       <Experience />
@@ -21,3 +21,4 @@ export default function Home() {
     </main>
   )
 }
+
