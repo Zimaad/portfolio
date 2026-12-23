@@ -3,11 +3,13 @@ import { projects } from '../data/projects';
 import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
+import NotFound from '../pages/NotFound';
+import Footer from './Footer';
 
 export default function ProjectDetail() {
   const { slug } = useParams();
   const project = projects.find((p) => p.slug === slug);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -21,28 +23,22 @@ export default function ProjectDetail() {
       { clipPath: 'inset(0% 0% 0% 0%)', scale: 1, duration: 1.4, ease: 'expo.inOut' }
     )
     .from('.project-title', { y: 60, opacity: 0, duration: 0.8, ease: 'power3.out' }, '-=0.6')
-    .from('.project-meta > *', { y: 20, opacity: 0, duration: 0.5, stagger: 0.1, ease: 'power2.out' }, '-=0.4')
+    .from('.project-meta > :not(.project-title)', { y: 20, opacity: 0, duration: 0.5, stagger: 0.1, ease: 'power2.out' }, '-=0.4')
     .from('.project-content', { opacity: 0, y: 30, duration: 0.8, ease: 'power2.out' }, '-=0.2');
   }, { scope: containerRef });
 
   if (!project) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface">
-        <div className="text-center">
-          <h2 className="cormorant text-4xl mb-6">Project not found</h2>
-          <Link to="/" className="geist text-[10px] tracking-widest uppercase border-b border-primary hover:pb-2 transition-all">Back to Home</Link>
-        </div>
-      </div>
-    );
+    return <NotFound />;
   }
 
   return (
-    <div ref={containerRef} className="bg-surface text-neutral-50 selection:bg-primary selection:text-surface">
+    <>
+    <main id="main-content" ref={containerRef} className="bg-surface text-neutral-50 selection:bg-primary selection:text-surface">
       {/* Back button */}
       <nav className="fixed top-0 left-0 w-full z-50 p-6 md:p-10 pointer-events-none">
         <Link to="/" className="pointer-events-auto group flex items-center gap-3 w-fit">
           <div className="w-10 h-10 rounded-full border border-neutral-800 flex items-center justify-center group-hover:bg-neutral-50 group-hover:text-neutral-950 transition-all duration-500">
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-sm">arrow_back</span>
           </div>
           <span className="geist text-[9px] tracking-[0.2em] font-medium opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all duration-500">ALL CASE STUDIES</span>
         </Link>
@@ -52,7 +48,7 @@ export default function ProjectDetail() {
       <section className="relative w-full h-[70vh] md:h-[85vh] overflow-hidden project-hero">
         <img 
           src={project.image} 
-          alt={project.title}
+          alt={`${project.title}, ${project.tagline}`}
           className="w-full h-full object-cover grayscale brightness-75"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-surface via-transparent to-transparent" />
@@ -98,7 +94,7 @@ export default function ProjectDetail() {
                     className="flex items-center gap-2 group border-b border-neutral-800 pb-2 hover:border-neutral-50 transition-all duration-500"
                   >
                     <span className="geist text-[9px] tracking-[0.2em]">LIVE SITE</span>
-                    <span className="material-symbols-outlined text-sm group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform">arrow_outward</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-sm group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform">arrow_outward</span>
                   </a>
                 )}
                 {project.githubUrl && (
@@ -109,7 +105,7 @@ export default function ProjectDetail() {
                     className="flex items-center gap-2 group border-b border-neutral-800 pb-2 hover:border-neutral-50 transition-all duration-500"
                   >
                     <span className="geist text-[9px] tracking-[0.2em]">GITHUB</span>
-                    <span className="material-symbols-outlined text-sm group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform">arrow_outward</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-sm group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform">arrow_outward</span>
                   </a>
                 )}
               </div>
@@ -128,13 +124,13 @@ export default function ProjectDetail() {
                 <div className="mb-12 p-6 border border-neutral-800 bg-neutral-900/50">
                   <p className="geist text-[9px] tracking-[0.2em] text-neutral-500 mb-3 uppercase">Key Result</p>
                   <p className="manrope text-lg text-neutral-200 flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary text-xl">trending_up</span>
+                    <span aria-hidden="true" className="material-symbols-outlined text-primary text-xl">trending_up</span>
                     {project.results}
                   </p>
                 </div>
               )}
 
-              <h3 className="cormorant text-2xl mb-6 text-neutral-50">The Challenge & Solution</h3>
+              <h2 className="cormorant text-2xl mb-6 text-neutral-50">The Challenge & Solution</h2>
               <p className="geist text-neutral-400 leading-relaxed mb-12 text-lg">
                 {project.details}
               </p>
@@ -147,7 +143,7 @@ export default function ProjectDetail() {
                 />
               </div>
 
-              <h3 className="cormorant text-2xl mb-6 text-neutral-50">Takeaway</h3>
+              <h2 className="cormorant text-2xl mb-6 text-neutral-50">Takeaway</h2>
               <p className="geist text-neutral-400 leading-relaxed text-lg">
                 {project.conclusion || "This project represents a significant step in building production-grade software that solves real problems."}
               </p>
@@ -156,16 +152,8 @@ export default function ProjectDetail() {
 
         </div>
       </section>
-
-      {/* Footer */}
-      <footer className="py-20 border-t border-neutral-900">
-        <div className="max-w-screen-xl mx-auto px-6 md:px-10 flex justify-between items-center">
-          <Link to="/" className="geist text-[9px] tracking-[0.3em] hover:text-primary transition-colors">ALL CASE STUDIES</Link>
-          <div className="flex gap-10">
-            <span className="geist text-[9px] tracking-[0.3em] text-neutral-600 uppercase">Case Study / {project.year || '2024'}</span>
-          </div>
-        </div>
-      </footer>
-    </div>
+    </main>
+    <Footer />
+    </>
   );
 }

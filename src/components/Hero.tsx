@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
@@ -22,8 +22,8 @@ const MAX_WAIT = 9;
 
 const SCROLL_KEYS = [' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'];
 
-export default function Hero() {
-  const heroRef = useRef<HTMLElement>(null);
+/** The loading screen. Rendered only in the browser, because the built HTML cannot know whether it should play. */
+function IntroLoader() {
   const loaderRef = useRef<HTMLDivElement>(null);
   const percentRef = useRef<HTMLSpanElement>(null);
   const [showLoader, setShowLoader] = useState(shouldPlayIntro);
@@ -32,6 +32,8 @@ export default function Hero() {
   useGSAP(() => {
     if (!showLoader) { revealed.set(true); return; }
     revealed.set(false);
+    // The loader is on screen now, so the cover from index.html can go.
+    document.documentElement.classList.remove('intro-cover');
     // Hold the page still while the intro plays (stops Lenis and native scrolling).
     const block = (event: Event) => { event.preventDefault(); event.stopPropagation(); };
     const blockKeys = (event: KeyboardEvent) => { if (SCROLL_KEYS.includes(event.key)) event.preventDefault(); };
@@ -77,6 +79,33 @@ export default function Hero() {
     return () => { gsap.ticker.remove(tick); release(); };
   }, []);
 
+  if (!showLoader) return null;
+  // Portaled to <body> so it sits above the fixed header (main has its own z-index layer).
+  return createPortal(
+      <div ref={loaderRef} className="intro-loader" aria-hidden="true">
+        <div className="loader-inner">
+          <p className="loader-name">
+            {'ZIMAAD'.split('').map((letter, i) => (
+              <span key={i} className="loader-letter-mask"><span className="loader-letter">{letter}</span></span>
+            ))}
+            <span className="loader-caret">_</span>
+          </p>
+          <div className="loader-meta">
+            <span className="loader-bar"><span className="loader-bar-fill" /></span>
+            <span ref={percentRef} className="eyebrow loader-percent">0%</span>
+          </div>
+        </div>
+      </div>,
+      document.body,
+  );
+}
+
+const subscribe = () => () => {};
+
+export default function Hero() {
+  const inBrowser = useSyncExternalStore(subscribe, () => true, () => false);
+  const heroRef = useRef<HTMLElement>(null);
+
   useGSAP(() => {
     const mm = gsap.matchMedia();
     mm.add('(prefers-reduced-motion: no-preference)', () => {
@@ -101,28 +130,14 @@ export default function Hero() {
 
   return (
     <>
-    {/* Portaled to <body> so it sits above the fixed header (main has its own z-index layer). */}
-    {showLoader && createPortal(
-      <div ref={loaderRef} className="intro-loader" aria-hidden="true">
-        <div className="loader-inner">
-          <p className="loader-name">
-            {'ZIMAAD'.split('').map((letter, i) => (
-              <span key={i} className="loader-letter-mask"><span className="loader-letter">{letter}</span></span>
-            ))}
-            <span className="loader-caret">_</span>
-          </p>
-          <div className="loader-meta">
-            <span className="loader-bar"><span className="loader-bar-fill" /></span>
-            <span ref={percentRef} className="eyebrow loader-percent">0%</span>
-          </div>
-        </div>
-      </div>,
-      document.body,
-    )}
+    {inBrowser && <IntroLoader />}
     <section ref={heroRef} className="cinematic-hero" data-stage="0" aria-label="Introduction">
       <div className="hero-frame">
       <div className="hero-intro">
-        <h1 className="hero-name">Zimaad<span>Azhari<span className="name-period">.</span></span></h1>
+        <h1>
+          <span className="hero-name">Zimaad{' '}<span>Azhari<span className="name-period">.</span></span></span>{' '}
+          <span className="hero-role eyebrow">Website designer, software developer & startup co-founder in Mumbai</span>
+        </h1>
         <div className="hero-description">
           <p>From a spark of an idea<br />to something people <em>use.</em></p>
           <a href="#projects" className="text-link">Explore selected work <span aria-hidden="true">↗</span></a>

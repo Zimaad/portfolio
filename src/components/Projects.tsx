@@ -27,7 +27,7 @@ export default function Projects() {
         {projects.map((project, i) => (
           <article key={project.slug} className={`work-row work-row-${i + 1}`}>
             <Link to={`/project/${project.slug}`} className="work-visual" aria-label={`Explore ${project.title} case study`}>
-              <img className="work-image" src={project.image} alt={project.title} loading="lazy" decoding="async" />
+              <img className="work-image" src={project.image} alt={`${project.title}, ${project.tagline}`} loading="lazy" decoding="async" />
               <div className="work-image-shade" />
               <span className="work-number eyebrow">0{i + 1} / {project.year}</span>
               <span className="work-image-title">{project.title}<small>{project.clientType}</small></span>

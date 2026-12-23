@@ -1,58 +1,33 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    
-    <!-- Primary Meta Tags -->
-    <title>Zimaad Azhari | Freelance Software Developer & AI Solutions</title>
-    <meta name="title" content="Zimaad Azhari | Freelance Software Developer & AI Solutions" />
-    <meta name="description" content="I design and build custom software, websites, and AI-powered tools for startups and businesses. From idea to launch: fast, scalable, and built to convert. Let's build something great." />
-    <meta name="keywords" content="Freelance Developer, Software Development, AI Agency, Web Development, Custom Software, React Developer, AI Tools, Startup Developer, Website Builder, Zimaad Azhari" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="author" content="Zimaad Azhari" />
-    <link rel="canonical" href="https://zimaad.in/" />
 
-    <!-- Open Graph / Facebook -->
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://zimaad.in/" />
-    <meta property="og:title" content="Zimaad Azhari | Freelance Software Developer & AI Solutions" />
-    <meta property="og:description" content="I design and build custom software, websites, and AI-powered tools for startups and businesses. Let's build something great." />
-    <meta property="og:image" content="https://zimaad.in/og-image.png" />
+    <!-- The build replaces this block with each page's own tags, from src/seo.ts -->
+    <!--seo:start-->
+    <title>Zimaad Azhari</title>
+    <meta name="description" content="" />
+    <!--seo:end-->
 
-    <!-- Twitter -->
-    <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content="https://zimaad.in/" />
-    <meta property="twitter:title" content="Zimaad Azhari | Freelance Software Developer & AI Solutions" />
-    <meta property="twitter:description" content="I design and build custom software, websites, and AI-powered tools for startups and businesses. Let's build something great." />
-    <meta property="twitter:image" content="https://zimaad.in/og-image.png" />
-
-    <!-- Google Search Console Verification -->
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Manrope:wght@200;300;400;500;600;700&family=Geist+Mono:wght@100..900&family=Noto+Serif:wght@400;700&family=Space+Grotesk:wght@300..700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-
-    <!-- Structured Data -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "Person",
-      "name": "Zimaad Azhari",
-      "url": "https://zimaad.in",
-      "jobTitle": "Freelance Software Developer & AI Consultant",
-      "sameAs": [
-        "https://github.com/zimaad",
-        "https://linkedin.com/in/zimaad"
-      ],
-      "description": "Freelance software developer specializing in custom web applications, AI-powered tools, and high-converting websites for startups and businesses."
-    }
+    <!-- Cover the page before first paint when the intro is about to play (same test as shouldPlayIntro in Hero.tsx) -->
+    <script>
+      try {
+        if (location.pathname === '/' && !location.hash && !sessionStorage.getItem('intro-seen') &&
+          !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('intro-cover')
+      } catch (e) {}
     </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Manrope:wght@200;300;400;500;600;700&family=Geist+Mono:wght@100..900&display=swap" rel="stylesheet" />
+    <!-- Only the icons in use. Add new names here, in alphabetical order. -->
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=add,arrow_back,arrow_outward,devices,settings_suggest,smart_toy,trending_up,web&display=block" rel="stylesheet" />
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

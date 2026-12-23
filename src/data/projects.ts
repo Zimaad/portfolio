@@ -1,5 +1,7 @@
 export interface Project {
   title: string;
+  /** What it is, in a few plain words. Used in page titles and links. */
+  tagline: string;
   techStack: string;
   image: string;
   liveUrl?: string;
@@ -17,9 +19,10 @@ export interface Project {
 export const projects: Project[] = [
   {
     title: 'Hiatus',
+    tagline: 'AI Research Assistant',
     slug: 'hiatus',
     techStack: 'NEXT.JS 16 / LANGGRAPH / FASTAPI / LLAMA 3.3 / FIREBASE',
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBS89hYfCKpc8XHgyROmfOs-5NbpOynDGZXRB1slM1BSODiJGd43e0jamx0udm6djBLdSVEPeZEu8nY3LwPlJafnEdEuLo74ifbX1R8Uebyujy7BXiRgtcwRRUOatIOPvNp82jmkLfdwNmVPIbVVJq_GRI4cH3MXAfOI72GPFFwUgw8JES9C-6RyTQWhS7e-rMr3I3JvEq8TIIhWvshbbej8mlHK6JOSKvcXr-9toEyBVzlT7oqEKljSciLw7stjPzh-fP6-HXKug',
+    image: '/projects/hiatus.webp',
     liveUrl: 'https://hiatus-three.vercel.app/',
     githubUrl: 'https://github.com/Zimaad/hiatus',
     description: 'An AI-powered research workspace that automates the heavy lifting of academic analysis, turning weeks of work into hours.',
@@ -32,9 +35,10 @@ export const projects: Project[] = [
   },
   {
     title: 'Echonote',
+    tagline: 'AI Meeting Transcription App',
     slug: 'echonote',
     techStack: 'NEXT.JS 15 / ELECTRON / WHISPER / PYANNOTE',
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCJCWBOnUAiVKt-kkMEZ5NUVw7TpyCVz4bMahDKbUlWb9rDvGdNwGyDw_S5Ueyn2eR8ChkYLnr1UCVJQPKhLkutRP5j7NezPQ_rV4zvC5SPtKie6DRLZAr_mdULP4H9y0brfEF6oxgvOkHti4ZMXOsK_UaEe94KzSlc1TmnQ_ulhkVNy6HIUSSHWBPsJiaeShge1tUrCZHu95C_9uMOzSWgCawYActnj1kuTtO6Lmr3_qHhbCinN4AvILgmSGuiLrilXWm8u6VuGg',
+    image: '/projects/echonote.webp',
     liveUrl: 'https://echonote1.vercel.app/',
     githubUrl: 'https://github.com/Zimaad/Echonote1',
     description: 'A desktop app that converts messy meeting recordings into searchable, speaker-tagged transcripts, so teams never miss a detail.',
@@ -47,13 +51,14 @@ export const projects: Project[] = [
   },
   {
     title: 'CodeLens',
+    tagline: 'AI Codebase Visualizer',
     slug: 'codelens',
     techStack: 'REACT 19 / VITE / D3.JS / LANGCHAIN / LLM APIS / TAILWIND V4',
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDBqZ7Fj-0I9Z-0OB5ieYEAZfmiziFnEIbEwgci6MYIs9CNpKaRZylxJj-3T3EAmaVBr17x5nLvb0PMzikJEpIEteEhJLQ_LU7oqJKkdknPYKWTsvVrP5hcDxx3jNxRg-4f_YJeTjuPh92tE0sxYW6eaI7E6P73FkN7bCgaaTy_klGHGWfO0KCfLY2gLEgwvEdrk5PX7NCyyb7rvl_k8vzHaa1OoTEg2Vs-Cs0x3BQwVglYfhSMYqjoy42VdT7ZeZg7tozJ0Rq-UQ',
+    image: '/projects/codelens.webp',
     liveUrl: 'https://codelens-two.vercel.app/',
     githubUrl: 'https://github.com/Zimaad/codelens',
     description: 'A visual tool that maps massive codebases into interactive dependency graphs, with AI-powered explanations for every module.',
-    year: '2023',
+    year: '2026',
     role: 'End-to-End Development',
     clientType: 'Developer Tool',
     results: 'Visualizes 1000+ file codebases with AI-driven insights',

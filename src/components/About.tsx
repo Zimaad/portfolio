@@ -29,7 +29,7 @@ export default function About() {
         <p className="eyebrow">Developer by craft.<br />Problem solver by nature.</p>
         <div>
           <p>You have the idea. I bring it to life. From custom web apps and AI-powered tools to websites that make a lasting impression, I handle the entire build so you can focus on what comes next.</p>
-          <p className="about-studio">Alongside my freelance work, I co-founded <a className="studio-link" href="https://zimx.in" target="_blank" rel="noopener noreferrer"><strong>Zimx Solutions LLP</strong> <span aria-hidden="true">↗</span></a>, a software studio building custom web platforms and AI-driven products. Same standards. Bigger possibilities.</p>
+          <p className="about-studio">Alongside my freelance work, I co-founded <a className="studio-link" href="https://www.zimx.in" target="_blank" rel="noopener noreferrer"><strong>Zimx Solutions LLP</strong> <span aria-hidden="true">↗</span></a>, a software studio building custom web platforms and AI-driven products. Same standards. Bigger possibilities.</p>
         </div>
       </div>
       <div className="about-stats reveal">

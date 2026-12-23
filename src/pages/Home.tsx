@@ -22,8 +22,11 @@ export default function Home() {
       <Skills />
       <FAQ />
       <div className="flight flight-arrival" data-stage="7" aria-hidden="true" />
-      <Contact />
-      <Footer />
+      {/* One screen tall, so the page ends on a complete picture */}
+      <div className="last-frame" data-stage="8">
+        <Contact />
+        <Footer />
+      </div>
     </main>
     </>
   )

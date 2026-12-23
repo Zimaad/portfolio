@@ -59,7 +59,7 @@ export default function FAQ() {
                   {faq.question}
                 </h3>
                 <span
-                  className="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-all duration-300 shrink-0"
+                  aria-hidden="true" className="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-all duration-300 shrink-0"
                   style={{
                     transform: openIndex === index ? 'rotate(45deg)' : 'rotate(0deg)',
                     transition: 'transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)',
