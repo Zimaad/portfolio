@@ -169,7 +169,7 @@ function planCity(radius: number) {
     }
   }
 
-  beacons.push(0, TOWER_TIP + 0.5, 0, 0.1);
+  beacons.push(TOWER_TIP.x, TOWER_TIP.y + 0.5, TOWER_TIP.z, 0.1);
   boxes.sort((a, b) => b.z - a.z);
   return { boxes, beacons };
 }
@@ -319,10 +319,10 @@ export function createCity(renderer: THREE.WebGLRenderer, noise: THREE.Texture, 
   const eye = FLOOR_Y + 1.75;
   const path = {
     x: track([4.6, -330], [5, -270], [6, -90], [7, 14], [7.45, 1.2], [7.75, 0], [8, 0], [9, 0.35]),
-    y: track([4.6, 1250], [5, 760], [6, 400], [7, FLOOR_Y + 26], [7.45, eye + 2], [7.75, eye], [8, eye], [9, eye - 0.1]),
+    y: track([4.6, 1250], [5, 760], [6, 410], [7, FLOOR_Y + 17], [7.45, eye + 2], [7.75, eye], [8, eye], [9, eye - 0.1]),
     z: track([4.6, 1900], [5, 1380], [6, 760], [7, 215], [7.45, 46], [7.75, 9.5], [8, 5.2], [9, 3.2]),
     lookX: track([4.6, 60], [5, 40], [6, 0], [7, 0], [9, 0]),
-    lookY: track([4.6, -200], [5, 60], [6, 170], [7, FLOOR_Y + 3], [7.45, FLOOR_Y + 2], [8, FLOOR_Y + 1.85], [9, FLOOR_Y + 1.8]),
+    lookY: track([4.6, -200], [5, 80], [6, 205], [7, FLOOR_Y + 3], [7.45, FLOOR_Y + 2], [8, FLOOR_Y + 1.85], [9, FLOOR_Y + 1.8]),
     lookZ: track([4.6, -300], [5, -300], [6, -120], [7, 0], [7.6, -6], [9, -6]),
     fov: track([4.6, 58], [5, 50], [7, 42], [7.5, 56], [8, 54], [9, 50]),
     roll: track([4.6, 0], [5, 3], [6, -2.5], [7, 0]),

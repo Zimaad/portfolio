@@ -226,6 +226,33 @@ export const rug = () => {
   return { map: canvasTexture(1536, 1024, c => paint(c, false)), bumpMap: canvasTexture(1536, 1024, c => paint(c, true), false) };
 };
 
+/** Near-black marble with gold and white veins. */
+export const marble = () => surface(1024, c => {
+  c.fillStyle = '#17181a'; c.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 40; i++) blotch(c, 1024, between(80, 260), Math.random() > 0.5 ? '58,60,62' : '4,5,7', between(0.15, 0.4));
+  const vein = (x: number, y: number, turn: number, width: number, color: string, steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      const nx = x + Math.cos(turn) * 16;
+      const ny = y + Math.sin(turn) * 16;
+      for (const [w, a] of [[width * 5, 0.05], [width, 0.75]]) {
+        c.strokeStyle = `rgba(${color},${a * between(0.6, 1)})`; c.lineWidth = w * between(0.5, 1.3);
+        c.beginPath(); c.moveTo(x, y); c.lineTo(nx, ny); c.stroke();
+      }
+      if (width > 0.9 && Math.random() < 0.09) vein(nx, ny, turn + between(-1, 1), width * 0.5, color, Math.floor(steps * 0.4));
+      x = nx; y = ny; turn += between(-0.32, 0.32);
+    }
+  };
+  for (let i = 0; i < 9; i++) vein(between(-50, 900), between(-50, 900), between(0.3, 1.1), between(1.2, 3.2), '214,164,92', 74);
+  for (let i = 0; i < 12; i++) vein(between(0, 1024), between(0, 1024), between(0, 6), between(0.7, 1.5), '222,214,204', 36);
+});
+
+/** Soft round pool of light. */
+export const shine = () => canvasTexture(128, 128, c => {
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, '#7a7a7a'); g.addColorStop(0.65, '#202020'); g.addColorStop(1, '#000000');
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+});
+
 /** Soft dark smudge laid under furniture so it sits on the floor. */
 export const contactShadow = () => canvasTexture(128, 128, c => {
   const g = c.createRadialGradient(64, 64, 4, 64, 64, 64);
@@ -243,4 +270,5 @@ export const paintSurfaces = () => ({
   weave: cloth(),
   parquet: parquet(),
   rug: rug(),
+  marble: marble(),
 });

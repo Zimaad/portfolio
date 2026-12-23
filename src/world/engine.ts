@@ -286,7 +286,7 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
     });
     resize();
   }
-  quality = Math.min(1, Math.max(0.75, Math.sqrt(25 / Math.max(cost(1.6), cost(7)))));
+  quality = Math.min(1, Math.max(0.75, Math.sqrt(25 / Math.max(cost(1.6), cost(8)))));
   resize();
   draw(0, 0);
   let frame = 0;
