@@ -1,4 +1,8 @@
-Earth textures (day, night, relief)
+City lights (lights-*.webp)
+Source:  NASA Earth Observatory, Black Marble 2016 (Suomi NPP VIIRS), https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+Changes: resized, city lights separated from the land, converted to WebP.
+
+Day, clouds and relief (day-*.webp, clouds-*.webp, relief-*.webp)
 Source:  Solar System Scope, https://www.solarsystemscope.com/textures/
 Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
-Changes: resized, converted to WebP, and the relief, gloss and cloud maps packed into one image.
+Changes: resized, converted to WebP, and the relief and gloss maps packed into one image.

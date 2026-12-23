@@ -14,7 +14,7 @@ const brightness = track(
   [0, 1], [0.85, 0.8], [1.12, 0.2], [2, 0.14], [2.9, 0.14], [3.08, 0.26], [3.9, 0.28], [4.08, 1],
   [4.93, 1], [5.06, 0.24], [6, 0.2], [6.9, 0.2], [7.06, 1], [7.94, 1], [8.22, 0.27], [9, 0.24],
 );
-const bloomAmount = track([0, 0.34], [4, 0.34], [4.4, 0.22], [4.9, 0.55], [7, 0.55], [7.8, 0.2], [9, 0.2]);
+const bloomAmount = track([0, 0.22], [1, 0.3], [4, 0.34], [4.4, 0.22], [4.9, 0.55], [7, 0.55], [7.8, 0.2], [9, 0.2]);
 const rush = track([4, 0], [4.35, 0.75], [4.62, 1], [4.95, 0], [7.05, 0], [7.35, 0.6], [7.7, 0]);
 
 export interface WorldOptions { still: boolean; onReady: () => void }
@@ -32,7 +32,7 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
   const canvas = renderer.domElement;
   container.append(canvas);
 
-  const textures: THREE.Texture[] = [];
+  const textures: { dispose(): void }[] = [];
   const cleanup: (() => void)[] = [];
   let disposed = false;
   const dispose = () => {
@@ -47,33 +47,40 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
   signal.addEventListener('abort', dispose);
 
   /* ── Load ── */
-  const size = small ? 2048 : 4096;
   // Decoded off the main thread, already flipped the way WebGL wants
   const loader = new THREE.ImageBitmapLoader();
   loader.setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const fine = !small && renderer.capabilities.maxTextureSize >= 8192;
   let loaded = 0;
-  const load = async (name: string, color: boolean) => {
-    const texture = new THREE.Texture(await loader.loadAsync(`/world/${name}-${size}.webp`));
+  const load = async (name: string, width: number, kind: 'color' | 'data' | 'single') => {
+    const texture = new THREE.Texture(await loader.loadAsync(`/world/${name}-${width}.webp`));
+    // One channel costs a quarter of the memory, which pays for the extra sharpness
+    if (kind === 'single') texture.format = THREE.RedFormat;
     texture.flipY = false;
     texture.needsUpdate = true;
-    texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    texture.colorSpace = kind === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
     texture.anisotropy = Math.min(small ? 4 : 12, renderer.capabilities.getMaxAnisotropy());
     textures.push(texture);
     loaded += 1;
-    if (!disposed) loadProgress.set(loaded * 0.22);
+    if (!disposed) loadProgress.set(loaded * 0.165);
     return texture;
   };
-  const maps = Promise.all([load('day', true), load('night', true), load('relief', false)]);
+  const maps = Promise.all([
+    load('day', fine ? 6144 : 3072, 'color'),
+    load('lights', fine ? 8192 : 4096, 'single'),
+    load('relief', fine ? 4096 : 2048, 'data'),
+    load('clouds', fine ? 6144 : 3072, 'single'),
+  ]);
   // The room's surfaces are painted while the maps download
   await new Promise(resolve => setTimeout(resolve));
   const painted = disposed ? null : paintSurfaces();
-  const [day, night, relief] = await maps;
+  const [day, lights, relief, clouded] = await maps;
   if (disposed || !painted) { textures.forEach(texture => texture.dispose()); return null; }
 
   const noise = createNoiseTexture();
   textures.push(noise);
-  const space = createSpace({ day, night, relief }, noise, small);
+  const space = createSpace(renderer, { day, lights, relief, clouds: clouded }, noise, small);
   textures.push(...space.textures);
   const clouds = createClouds(noise, small);
   const city = createCity(renderer, noise, day, small, painted);
@@ -111,13 +118,13 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
     `,
   });
   const grade = new THREE.ShaderMaterial({
-    uniforms: { uImage: { value: mixed.texture }, uBright: { value: 1 }, uRush: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 }, uSharp: { value: 0 } },
+    uniforms: { uImage: { value: mixed.texture }, uBright: { value: 1 }, uRush: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 }, uSharp: { value: 0 }, uOrbit: { value: 0 } },
     depthTest: false,
     depthWrite: false,
     vertexShader: fullVertex,
     fragmentShader: /* glsl */ `
       uniform sampler2D uImage;
-      uniform float uBright, uRush, uTime, uAspect, uSharp;
+      uniform float uBright, uRush, uTime, uAspect, uSharp, uOrbit;
       varying vec2 vUv;
       vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
       float luma(vec3 c) { c = min(c, vec3(1.0)); return sqrt(dot(c, vec3(0.299, 0.587, 0.114))); }
@@ -146,6 +153,23 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
         float l = luma(wide);
         return expand(l < low || l > high ? near : wide);
       }
+      // Space has no hard edges to smooth, only pinpoint lights, so it gets a crisp cubic upscale instead
+      vec3 crisp(vec2 uv) {
+        vec2 size = vec2(textureSize(uImage, 0));
+        vec2 at = uv * size;
+        vec2 mid = floor(at - 0.5) + 0.5;
+        vec2 f = at - mid;
+        vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+        vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+        vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+        vec2 w3 = f * f * (-0.5 + 0.5 * f);
+        vec2 w = w1 + w2;
+        vec2 a = (mid - 1.0) / size, b = (mid + w2 / w) / size, c = (mid + 2.0) / size;
+        vec3 sum = tap(b) * w.x * w.y + tap(vec2(b.x, a.y)) * w.x * w0.y + tap(vec2(a.x, b.y)) * w0.x * w.y
+          + tap(vec2(c.x, b.y)) * w3.x * w.y + tap(vec2(b.x, c.y)) * w.x * w3.y;
+        float total = w.x * w.y + w.x * w0.y + w0.x * w.y + w3.x * w.y + w.x * w3.y;
+        return expand(max(sum / total, vec3(0.0)));
+      }
       float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
       void main() {
         vec2 out2 = vUv - 0.5;
@@ -156,8 +180,9 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
           for (int i = 0; i < 9; i++) color += texture2D(uImage, 0.5 + out2 * (1.0 - uRush * 0.085 * (float(i) + noise) / 9.0)).rgb;
           color /= 9.0;
         } else {
-          vec2 fringe = out2 * dot(out2, out2) * 0.0045;
-          color = smoothed(vUv);
+          vec2 fringe = out2 * dot(out2, out2) * mix(0.0045, 0.0012, uOrbit);
+          if (uOrbit > 0.5) color = crisp(vUv);
+          else color = smoothed(vUv);
           color.r += texture2D(uImage, vUv + fringe).r - texture2D(uImage, vUv).r;
           color.b += texture2D(uImage, vUv - fringe).b - texture2D(uImage, vUv).b;
           color = max(color, vec3(0.0));
@@ -173,15 +198,17 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
   });
   const quad = new FullScreenQuad(mixer);
 
-  /* ── Resolution, lowered if the device cannot keep up ── */
-  let quality = 1;
+  /* ── Resolution, lowered if the device cannot keep up. The planet is lighter to draw than
+     the city and the room, so each side of the clouds keeps its own. ── */
+  const quality = { orbit: 1, city: 1 };
+  let side: keyof typeof quality = 'orbit';
   let weak = false;
   let ratio = 1;
   const resize = () => {
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
     const cap = small ? 1.5 : Math.min(1.75, 2300 / width);
-    ratio = Math.min(window.devicePixelRatio || 1, Math.max(1, cap)) * quality;
+    ratio = Math.min(window.devicePixelRatio || 1, Math.max(1, cap)) * quality[side];
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     const w = Math.round(width * ratio);
@@ -212,6 +239,11 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
     const outOfClouds = smoothstep(4.74, 4.93, t);
     const cloudShare = intoClouds * (1 - outOfClouds);
     const overCity = t > 4.6;
+    // Swapped deep inside the clouds, where nothing sharp is on screen
+    if (overCity !== (side === 'city')) { side = overCity ? 'city' : 'orbit'; resize(); }
+    // With no clouds to blend in, the planet goes straight to the final pass
+    const direct = !overCity && cloudShare <= 0.001;
+    const image = direct ? orbit : mixed;
 
     if (cloudShare < 0.999) {
       if (overCity) city.update(t, time, pointer, ratio);
@@ -229,19 +261,23 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
       renderer.render(clouds.scene, space.camera);
     }
 
-    mixer.uniforms.uMix.value = cloudShare;
-    quad.material = mixer;
-    renderer.setRenderTarget(mixed);
-    quad.render(renderer);
+    if (!direct) {
+      mixer.uniforms.uMix.value = cloudShare;
+      quad.material = mixer;
+      renderer.setRenderTarget(mixed);
+      quad.render(renderer);
+    }
 
     // The glow is measured in pixels, so it spreads much further across a narrow screen
     bloom.strength = bloomAmount(t) * (space.camera.aspect < 1 ? 0.4 : 1);
-    bloom.render(renderer, mixed, mixed, 0, false);
+    bloom.render(renderer, image, image, 0, false);
+    grade.uniforms.uImage.value = image.texture;
 
     // Text covers the whole width of a phone, so the view behind it is held back
     grade.uniforms.uBright.value = brightness(t) * (space.camera.aspect < 1 ? 1 - 0.32 * smoothstep(0.9, 1.3, t) * (1 - smoothstep(3.9, 4.3, t)) : 1);
     grade.uniforms.uRush.value = rush(t) * Math.min(1, speed * 2.2);
     grade.uniforms.uTime.value = time;
+    grade.uniforms.uOrbit.value = direct ? 1 : 0;
     quad.material = grade;
     renderer.setRenderTarget(null);
     quad.render(renderer);
@@ -269,10 +305,15 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
   const cost = (t: number) => {
     draw(t, 0);
     finish();
-    const from = performance.now();
-    draw(t, 0.02);
-    finish();
-    return performance.now() - from;
+    // The best of three, so one hiccup while the page loads does not cost sharpness for good
+    let best = Infinity;
+    for (let i = 1; i < 4; i++) {
+      const from = performance.now();
+      draw(t, i * 0.02);
+      finish();
+      best = Math.min(best, performance.now() - from);
+    }
+    return best;
   };
   if (cost(7) > 11) {
     weak = true;
@@ -280,13 +321,16 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
     main.samples = 2;
     // Set on the GPU directly: flagging the maps for update would upload them all over again
     const filter = gl.getExtension('EXT_texture_filter_anisotropic');
-    if (filter) [day, night, relief].forEach(texture => {
+    if (filter) [day, lights, relief, clouded].forEach(texture => {
       renderer.state.bindTexture(gl.TEXTURE_2D, (renderer.properties.get(texture) as { __webglTexture: WebGLTexture }).__webglTexture);
       gl.texParameterf(gl.TEXTURE_2D, filter.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     });
     resize();
   }
-  quality = Math.min(1, Math.max(0.75, Math.sqrt(25 / Math.max(cost(1.6), cost(8)))));
+  const share = (t: number) => Math.min(1, Math.max(0.75, Math.sqrt(25 / cost(t))));
+  const [forOrbit, forCity] = [share(1.6), share(8)];
+  quality.orbit = forOrbit;
+  quality.city = forCity;
   resize();
   draw(0, 0);
   let frame = 0;
@@ -313,8 +357,8 @@ export async function createWorld(container: HTMLElement, options: WorldOptions,
       slow += elapsed;
       if (counted === 60) {
         const average = slow / counted;
-        if (average > 28 && quality > 0.65) {
-          quality = Math.max(0.65, quality * 0.88);
+        if (average > 28 && quality[side] > 0.65) {
+          quality[side] = Math.max(0.65, quality[side] * 0.88);
           resize();
         }
         counted = slow = 0;

@@ -74,4 +74,4 @@ export default defineConfig([
 
 ## Credits
 
-Earth textures in `public/world/` are by [Solar System Scope](https://www.solarsystemscope.com/textures/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They have been resized, converted to WebP and repacked.
+The city lights in `public/world/` come from [NASA Earth Observatory's Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/). The day, cloud and relief maps are by [Solar System Scope](https://www.solarsystemscope.com/textures/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They have been resized, converted to WebP and repacked; `public/world/CREDITS.txt` has the details.

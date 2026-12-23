@@ -87,21 +87,28 @@ const tangentGLSL = /* glsl */ `
   }
 `;
 
-export interface SpaceTextures { day: THREE.Texture; night: THREE.Texture; relief: THREE.Texture }
+// A high moon over the Philippine Sea, so land, sea and cloud still have shape on the night side
+const MOON = direction(104, 52);
 
-export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small: boolean) {
+export interface SpaceTextures { day: THREE.Texture; lights: THREE.Texture; relief: THREE.Texture; clouds: THREE.Texture }
+
+export function createSpace(renderer: THREE.WebGLRenderer, textures: SpaceTextures, noise: THREE.Texture, small: boolean) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 1, 0.004, 200);
   const sunlight = createSunlightTable();
   const shared = {
     uDay: { value: textures.day },
-    uNight: { value: textures.night },
+    uLights: { value: textures.lights },
+    uClouds: { value: textures.clouds },
+    uMoon: { value: MOON },
     uRelief: { value: textures.relief },
     uNoise: { value: noise },
     uSunlight: { value: sunlight },
     uSun: { value: SUN },
     uTime: { value: 0 },
     uNear: { value: 0 },
+    // The blur level where a city's light has spread to about 60 km
+    uLod: { value: Math.log2((textures.lights.image as ImageBitmap).width / 640) },
   };
   const sphere = new THREE.SphereGeometry(1, small ? 128 : 256, small ? 64 : 128);
 
@@ -110,9 +117,9 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
     uniforms: shared,
     vertexShader: globeVertex,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uDay, uNight, uRelief;
-      uniform vec3 uSun;
-      uniform float uTime, uNear;
+      uniform sampler2D uDay, uLights, uRelief, uClouds;
+      uniform vec3 uSun, uMoon;
+      uniform float uTime, uNear, uLod;
       varying vec2 vUv;
       varying vec3 vPos;
       ${noiseGLSL}
@@ -139,7 +146,7 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
         // Cloud shadows, pushed away from the sun
         vec2 drift = vec2(uTime * 0.00022, 0.0);
         vec3 slide = normalize(uSun - n * sunUp + 1e-5);
-        float shadow = texture2D(uRelief, vUv - drift + uvStep(n, slide) * 0.005 / max(0.18, sunUp + 0.15)).b;
+        float shadow = texture2D(uClouds, vUv - drift + uvStep(n, slide) * 0.005 / max(0.18, sunUp + 0.15)).r;
         shade *= 1.0 - 0.72 * smoothstep(0.22, 0.85, shadow);
 
         vec3 albedo = texture2D(uDay, vUv).rgb;
@@ -152,12 +159,20 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
         color += light * spec * water * max(sunUp, 0.0) * (1.0 - 0.8 * smoothstep(0.2, 0.7, shadow)) * 3.0;
 
         // City lights: the grain keeps them crisp when the camera drops below the texture's resolution
-        vec3 lights = texture2D(uNight, vUv).rgb;
-        float glow = max(max(lights.r, lights.g) - lights.b * 0.62, 0.0);
+        float glow = texture2D(uLights, vUv).r;
         float grain = uNear < 0.01 ? 1.0 : mix(1.0, 0.35 + 1.5 * pow(noise(n * 1900.0), 2.0) + 0.9 * pow(noise(n * 4300.0), 3.0), uNear);
         float dark = smoothstep(0.10, -0.10, sunUp);
-        color += vec3(1.0, 0.60, 0.26) * pow(glow, 1.25) * 5.5 * grain * dark;
-        color += texture2D(uDay, vUv).rgb * vec3(0.10, 0.16, 0.34) * 0.045 * dark;
+        // Small towns are amber, big city centres nearly white, and both spill onto the land around them
+        vec3 lamp = mix(vec3(1.0, 0.50, 0.17), vec3(1.0, 0.80, 0.54), glow);
+        color += lamp * (pow(glow, 1.7) * 3.6 + glow * 0.06) * grain * dark;
+        float spill = textureLod(uLights, vUv, uLod).r;
+        color += vec3(1.0, 0.52, 0.20) * spill * spill * 0.42 * dark;
+
+        // Moonlight
+        float moonUp = max(dot(bumped, uMoon), 0.0) * (1.0 - 0.6 * smoothstep(0.2, 0.8, shadow));
+        color += mix(albedo * vec3(0.32, 0.50, 0.92) * 0.17, vec3(0.0005, 0.0030, 0.0092), water) * moonUp * dark;
+        float shine = max(dot(n, normalize(view + uMoon)), 0.0);
+        color += vec3(0.42, 0.60, 1.0) * water * (0.0006 + 0.026 * pow(shine, 16.0)) * dark;
 
         gl_FragColor = vec4(color, 1.0);
       }
@@ -171,9 +186,9 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
     depthWrite: false,
     vertexShader: globeVertex,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uRelief;
-      uniform vec3 uSun;
-      uniform float uTime, uNear;
+      uniform sampler2D uClouds, uLights;
+      uniform vec3 uSun, uMoon;
+      uniform float uTime, uNear, uLod;
       varying vec2 vUv;
       varying vec3 vPos;
       ${noiseGLSL}
@@ -182,7 +197,7 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
       void main() {
         vec3 n = normalize(vPos);
         vec2 uv = vUv - vec2(uTime * 0.00022, 0.0);
-        float base = texture2D(uRelief, uv).b;
+        float base = texture2D(uClouds, uv).r;
         if (base < 0.04) discard;
         float detail = fbm(n * 210.0 + uTime * 0.004) - 0.5;
         float fine = uNear > 0.01 ? fbm(n * 900.0 - uTime * 0.006) - 0.5 : 0.0;
@@ -192,14 +207,24 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
 
         float sunUp = dot(n, uSun);
         vec3 slide = normalize(uSun - n * sunUp + 1e-5);
-        float towards = texture2D(uRelief, uv + uvStep(n, slide) * 0.0045).b;
+        float towards = texture2D(uClouds, uv + uvStep(n, slide) * 0.0045).r;
         float relief = clamp(0.72 + (base - towards) * 2.6 + detail * 0.45 + fine * 0.7 * uNear, 0.12, 1.7);
 
         vec3 light = sunThrough(n * 1.0035, uSun);
         float wrap = max(0.0, (sunUp + 0.10) / 1.10);
         vec3 color = light * pow(wrap, 0.8) * relief * 1.7;
-        color += vec3(0.10, 0.17, 0.34) * 0.030;
-        gl_FragColor = vec4(color, alpha * mix(0.42, 0.96, smoothstep(-0.12, 0.06, sunUp)));
+        float night = smoothstep(0.10, -0.12, sunUp);
+        if (night > 0.0) {
+          // Moonlit from above, and glowing where there is a city underneath
+          float moonUp = dot(n, uMoon);
+          vec3 lean = normalize(uMoon - n * moonUp + 1e-5);
+          float behind = texture2D(uClouds, uv + uvStep(n, lean) * 0.0040).r;
+          float shape = clamp(0.55 + (base - behind) * 3.6 + detail * 0.6, 0.06, 2.0) * (0.45 + 0.8 * base);
+          color += vec3(0.38, 0.54, 0.88) * 0.125 * shape * max(moonUp + 0.06, 0.0) * night;
+          float under = textureLod(uLights, vUv, uLod).r;
+          color += vec3(1.0, 0.55, 0.24) * under * under * 0.75 * night;
+        }
+        gl_FragColor = vec4(color, alpha * mix(0.96, 0.62, night));
       }
     `,
   }));
@@ -236,12 +261,20 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
         vec2 shell = hit(cameraPosition, rd, 1.036);
         vec2 globe = hit(cameraPosition, rd, 1.0);
         float from = max(shell.x, 0.0);
-        float to = globe.x > 0.0 && globe.x < 1e4 ? min(shell.y, globe.x) : shell.y;
+        // How far the view passes from the ground at its closest. Across the pixel where it stops
+        // touching, the two cases are blended, so the planet has a smooth edge.
+        float closest = -dot(cameraPosition, rd);
+        float low = length(cameraPosition + rd * closest);
+        float open = closest > 0.0 ? clamp((low - 1.0) / max(fwidth(low), 1e-6) * 0.7 + 0.5, 0.0, 1.0) : 1.0;
+        float to = mix(min(shell.y, globe.x < 1e4 ? globe.x : closest), shell.y, open);
         if (to <= from) discard;
-        float span = (to - from) / float(${STEPS});
+        // Looking down, the way through the air is short and needs far fewer samples than at the edge
+        int steps = int(mix(${small ? '4.5' : '5.5'}, ${STEPS}.5, smoothstep(0.06, 0.20, to - from)));
+        float span = (to - from) / float(steps);
         float odR = 0.0, odM = 0.0;
         vec3 sumR = vec3(0.0), sumM = vec3(0.0);
         for (int i = 0; i < ${STEPS}; i++) {
+          if (i >= steps) break;
           vec3 p = cameraPosition + rd * (from + (float(i) + 0.5) * span);
           float h = max(length(p) - 1.0, 0.0);
           float dR = exp(-h / HR) * span;
@@ -260,6 +293,11 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
         float phaseM = 0.1194 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
         vec3 color = 15.0 * (sumR * RAYLEIGH * phaseR + sumM * MIE * phaseM);
         vec3 through = exp(-(RAYLEIGH * odR + MIE * 1.1 * odM));
+        // Airglow: the faint green line that hangs over the night side
+        if (globe.x > 1e4 && closest > 0.0) {
+          float height = (low - 1.0149) / 0.0021;
+          color += vec3(0.16, 0.42, 0.30) * 0.055 * exp(-height * height) * smoothstep(0.15, -0.25, dot(cameraPosition + rd * closest, uSun));
+        }
         gl_FragColor = vec4(color, (1.0 - dot(through, vec3(0.3333))) * 0.75);
       }
     `,
@@ -280,7 +318,7 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
       varying vec2 vUv;
       void main() {
         float d = length(vUv);
-        float core = smoothstep(0.030, 0.022, d) * 60.0;
+        float core = smoothstep(0.030, 0.022, d) * 36.0;
         float halo = 0.020 / (d * d + 0.004) * smoothstep(1.0, 0.1, d);
         gl_FragColor = vec4(vec3(1.0, 0.90, 0.76) * (core + halo * 0.55), 1.0);
       }
@@ -334,7 +372,8 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
   }));
   stars.renderOrder = -2;
 
-  const haze = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), new THREE.ShaderMaterial({
+  // The galaxy never changes, so it is painted once into a cube map
+  const galaxy = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 16), new THREE.ShaderMaterial({
     uniforms: { uNoise: shared.uNoise, uPole: { value: pole } },
     side: THREE.BackSide,
     depthWrite: false,
@@ -355,6 +394,25 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
         vec3 color = mix(vec3(0.020, 0.026, 0.050), vec3(0.062, 0.048, 0.050), fbm(d * 3.0 + 9.0));
         gl_FragColor = vec4(vec3(0.0012, 0.0016, 0.0032) + color * (band - 0.03) * dust * 1.55, 1.0);
       }
+    `,
+  }));
+  const sky = new THREE.WebGLCubeRenderTarget(small ? 256 : 512, { type: THREE.HalfFloatType, depthBuffer: false });
+  const painter = new THREE.Scene().add(galaxy);
+  new THREE.CubeCamera(0.1, 10, sky).update(renderer, painter);
+  galaxy.geometry.dispose();
+  galaxy.material.dispose();
+  const haze = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), new THREE.ShaderMaterial({
+    uniforms: { uSky: { value: sky.texture } },
+    side: THREE.BackSide,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform samplerCube uSky;
+      varying vec3 vDir;
+      void main() { gl_FragColor = vec4(textureCube(uSky, vDir).rgb, 1.0); }
     `,
   }));
   haze.renderOrder = -3;
@@ -382,7 +440,7 @@ export function createSpace(textures: SpaceTextures, noise: THREE.Texture, small
   return {
     scene,
     camera,
-    textures: [sunlight],
+    textures: [sunlight, sky],
     update(t: number, time: number, pointer: THREE.Vector2, dpr: number, arriving: number) {
       const approach = arriving * (1 - smoothstep(0, 1, t));
       const portrait = camera.aspect < 1;
