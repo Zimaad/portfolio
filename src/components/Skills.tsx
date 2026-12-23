@@ -28,7 +28,7 @@ export default function Skills() {
     return () => mm.revert();
   }, { scope: ref });
   return (
-    <section id="process" ref={ref} className="section-shell process-section">
+    <section id="process" data-stage="5" ref={ref} className="section-shell process-section">
       <div className="process-layout">
         <div className="process-heading">
           <p className="eyebrow">04 / The process</p>

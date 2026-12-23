@@ -1,0 +1,4 @@
+Earth textures (day, night, relief)
+Source:  Solar System Scope, https://www.solarsystemscope.com/textures/
+Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Changes: resized, converted to WebP, and the relief, gloss and cloud maps packed into one image.

@@ -1,4 +1,5 @@
-﻿import Hero from '../components/Hero'
+﻿import World from '../components/World'
+import Hero from '../components/Hero'
 import About from '../components/About'
 import Skills from '../components/Skills'
 import Projects from '../components/Projects'
@@ -9,16 +10,22 @@ import Footer from '../components/Footer'
 
 export default function Home() {
   return (
+    <>
+    <World />
     <main id="main-content" className="home-page relative z-10 w-full">
       <Hero />
       <About />
       <Experience />
       <Projects />
+      {/* Open stretches with nothing to read: the dive to the city, then the way into the room */}
+      <div className="flight flight-plunge" data-stage="4" aria-hidden="true" />
       <Skills />
       <FAQ />
+      <div className="flight flight-arrival" data-stage="7" aria-hidden="true" />
       <Contact />
       <Footer />
     </main>
+    </>
   )
 }
 

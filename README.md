@@ -71,3 +71,7 @@ export default defineConfig([
   },
 ])
 ```
+
+## Credits
+
+Earth textures in `public/world/` are by [Solar System Scope](https://www.solarsystemscope.com/textures/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They have been resized, converted to WebP and repacked.

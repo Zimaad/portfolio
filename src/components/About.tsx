@@ -20,7 +20,7 @@ export default function About() {
   }, { scope: statementRef });
 
   return (
-    <section id="about" className="section-shell about-section" ref={revealRef}>
+    <section id="about" data-stage="1" className="section-shell about-section" ref={revealRef}>
       <div className="section-topline"><p className="eyebrow">01 / A little about me</p><span className="eyebrow">Ideas into reality</span></div>
       <h2 ref={statementRef} className="about-statement" aria-label={statement}>
         {statement.split(' ').map((word, i) => <span key={i} className={`statement-word ${i > 5 ? 'italic' : ''}`} aria-hidden="true">{word} </span>)}

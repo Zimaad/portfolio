@@ -3,7 +3,7 @@
 export default function Contact() {
   const ref = useReveal();
   return (
-    <section id="contact" ref={ref} className="section-shell contact-section">
+    <section id="contact" data-stage="8" ref={ref} className="section-shell contact-section">
       <div className="section-topline"><p className="eyebrow">06 / What's next?</p><span className="eyebrow">Your idea starts here</span></div>
       <div className="contact-content reveal">
         <h2>Something in mind?<br /><em>Let's make it happen.</em></h2>

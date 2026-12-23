@@ -35,7 +35,7 @@ export default function FAQ() {
   };
 
   return (
-    <section id="faq" className="section-shell faq-section">
+    <section id="faq" data-stage="6" className="section-shell faq-section">
       <div className="max-w-screen-xl mx-auto grid md:grid-cols-12 gap-16">
         <div className="md:col-span-4">
           <p className="geist text-[10px] tracking-[0.2em] text-primary mb-4">05 / FAQ</p>

@@ -80,10 +80,17 @@
     align-items: center;
     gap: 2.5rem;
     padding: 1.4rem var(--gutter);
-    mix-blend-mode: difference;
     color: #fff;
   }
-  .site-header.menu-open { mix-blend-mode: normal; }
+  /* Keeps the header readable over bright clouds and over text scrolling beneath it */
+  .site-header::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -2.5rem;
+    z-index: -1;
+    background: linear-gradient(to bottom, rgb(3 4 8 / 0.82), rgb(3 4 8 / 0.5) 55%, transparent);
+    pointer-events: none;
+  }
 
   .wordmark {
     position: relative;
@@ -107,7 +114,7 @@
     font-size: 0.66rem;
     letter-spacing: 0.2em;
     text-transform: uppercase;
-    opacity: 0.7;
+    opacity: 0.85;
     transition: opacity 0.3s;
   }
   .desktop-nav a:hover,
@@ -243,51 +250,57 @@
     color: rgb(255 255 255 / 0.6);
   }
 
+  /* ── 3D world ────────────────────────────── */
+
+  .world {
+    position: fixed;
+    inset: 0;
+    height: 100vh;
+    height: 100lvh;
+    z-index: 0;
+    pointer-events: none;
+    background: #020306;
+  }
+  .world canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+  }
+  .world-ready canvas { opacity: 1; }
+  .world-failed { background: #020306 url('/world/poster.webp') center / cover; }
+
+  /* Text sits straight on the moving picture, so it runs brighter than on a flat page */
+  .home-page {
+    --muted: color-mix(in srgb, var(--color-on-surface) 84%, transparent);
+    --faint: color-mix(in srgb, var(--color-on-surface) 24%, transparent);
+    text-shadow: 0 0 0.9em rgb(2 3 7 / 0.75), 0 0 0.2em rgb(2 3 7 / 0.45);
+  }
+  .home-page .contact-cta { text-shadow: none; }
+
+  /* Stretches of the page that belong to the flight alone */
+  .flight-plunge { height: 460vh; }
+  .flight-arrival { height: 300vh; }
+  @media (prefers-reduced-motion: reduce) {
+    .flight-plunge,
+    .flight-arrival { height: 100vh; }
+  }
+
   /* ── Hero ────────────────────────────────── */
 
   .cinematic-hero {
     position: relative;
+    height: 380vh;
+    height: 380svh;
+    color: #fff;
+  }
+  .hero-frame {
+    position: sticky;
+    top: 0;
     height: 100vh;
     height: 100svh;
     overflow: hidden;
-    background: #050508;
-    color: #fff;
-  }
-
-  .portal-stage {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-
-  .portal-window {
-    position: absolute;
-    inset: 0;
-    /* Closed on load: the scene only opens up once the visitor scrolls */
-    clip-path: circle(0% at 51% 46%);
-    will-change: clip-path;
-  }
-  .portal-poster,
-  .portal-window canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .portal-window canvas {
-    opacity: 0;
-    transition: opacity 0.6s;
-  }
-
-  .hero-shade {
-    position: absolute;
-    inset: 0;
-    background:
-      linear-gradient(to top, rgb(5 5 8 / 0.9), transparent 45%),
-      linear-gradient(to bottom, rgb(5 5 8 / 0.55), transparent 30%);
-    opacity: 0.35;
-    pointer-events: none;
   }
 
   .hero-intro {
@@ -357,12 +370,10 @@
     gap: 1.5rem;
   }
   .hero-bottom .eyebrow { color: rgb(255 255 255 / 0.65); white-space: nowrap; }
-  .skip-intro:hover,
   .hero-scroll-cue:hover { color: #fff; }
 
   @media (prefers-reduced-motion: reduce) {
-    .portal-window { clip-path: none; }
-    .hero-shade { opacity: 0.8; }
+    .cinematic-hero { height: 100vh; height: 100svh; }
   }
 
   /* ── Section shell ───────────────────────── */
@@ -370,7 +381,6 @@
   .section-shell {
     position: relative;
     padding: clamp(6rem, 13vw, 10rem) var(--gutter);
-    background: var(--color-surface);
   }
   .section-shell > * {
     max-width: 1440px;
@@ -477,7 +487,6 @@
 
   /* ── Services ────────────────────────────── */
 
-  .services-section { background: var(--color-surface-container-low); }
   .service-item { position: relative; }
   .service-index {
     position: absolute;
@@ -601,7 +610,6 @@
 
   /* ── Process ─────────────────────────────── */
 
-  .process-section { background: var(--color-surface-container-low); }
   .process-layout {
     display: grid;
     gap: 4rem;
@@ -663,10 +671,6 @@
     .process-layout { grid-template-columns: 1fr 1.3fr; gap: 6rem; }
     .process-heading { position: sticky; top: 7rem; }
   }
-
-  /* ── FAQ ─────────────────────────────────── */
-
-  .faq-section { background: var(--color-surface); }
 
   /* ── Contact ─────────────────────────────── */
 

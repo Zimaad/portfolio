@@ -20,7 +20,7 @@ export default function Projects() {
   }, { scope: ref });
 
   return (
-    <section id="projects" ref={ref} className="section-shell work-section">
+    <section id="projects" data-stage="3" ref={ref} className="section-shell work-section">
       <div className="section-topline"><p className="eyebrow">03 / Selected work</p><span className="eyebrow">A few things I've put into the world</span></div>
       <div className="section-heading reveal"><h2>Ideas made <em>real.</em></h2><a className="text-link" href="https://github.com/Zimaad" target="_blank" rel="noopener noreferrer">More on GitHub <span aria-hidden="true">↗</span></a></div>
       <div className="work-list">
