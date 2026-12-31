@@ -15,13 +15,13 @@ export default function Home() {
     <main id="main-content" className="home-page relative z-10 w-full">
       <Hero />
       <About />
+      {/* Open stretches with nothing to read: the dive to the city, then the way into the penthouse */}
+      <div className="flight flight-plunge" data-stage="2" aria-hidden="true" />
       <Experience />
+      <div className="flight flight-arrival" data-stage="4" aria-hidden="true" />
       <Projects />
-      {/* Open stretches with nothing to read: the dive to the city, then the way into the room */}
-      <div className="flight flight-plunge" data-stage="4" aria-hidden="true" />
       <Skills />
       <FAQ />
-      <div className="flight flight-arrival" data-stage="7" aria-hidden="true" />
       {/* One screen tall, so the page ends on a complete picture */}
       <div className="last-frame" data-stage="8">
         <Contact />

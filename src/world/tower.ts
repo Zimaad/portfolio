@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { noiseGLSL, skyGLSL } from './glsl';
+import { lampMaterial, roundNormals } from './lamp';
 import { FLOOR_Y, ROOM, TERRACE } from './room';
+import { hdrSkyGLSL } from './sky';
+import { cityTraceGLSL, moonGLSL, windowsGLSL } from './trace';
 
 /* The one building the camera gets close to. Unlike the rest of the city its fins and floor
    edges are real geometry, and its offices are ray-traced boxes with ceilings and furniture.
@@ -42,22 +45,17 @@ const spillGLSL = /* glsl */ `
   }
 `;
 
-const glassFragment = /* glsl */ `
+const glassFragment = (radius: number) => /* glsl */ `
   uniform vec3 uSun;
+  uniform float uReach;
+  uniform int uSteps;
   varying vec3 vWorld, vFace;
   ${noiseGLSL}
   ${skyGLSL}
   ${spillGLSL}
-
-  // What the glass mirrors: dusk sky above a dark skyline, with street glow welling up from below
-  vec3 mirrored(vec3 r) {
-    vec3 sky = duskSky(vec3(r.x, abs(r.y), r.z), uSun, 1.0) * 1.25;
-    float turn = atan(r.x, r.z) * 26.0;
-    float roof = 0.015 + 0.13 * pow(hash(vec2(floor(turn), 3.0)), 2.0);
-    float block = 0.6 + 0.8 * hash(vec2(floor(turn * 0.7), 8.0));
-    vec3 blocks = vec3(0.012, 0.015, 0.026) * block + vec3(0.17, 0.085, 0.035) * smoothstep(0.0, -0.55, r.y);
-    return mix(blocks, sky, smoothstep(roof - 0.004, roof + 0.004, r.y));
-  }
+  ${hdrSkyGLSL}
+  ${windowsGLSL}
+  ${cityTraceGLSL(radius)}
 
   void main() {
     vec3 n = normalize(vFace);
@@ -81,7 +79,9 @@ const glassFragment = /* glsl */ `
     vec3 across = side ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
     vec3 pane = normalize(n + across * tilt.x + vec3(0.0, tilt.y, 0.0));
     float fresnel = 0.10 + 0.90 * pow(1.0 - clamp(dot(-rd, pane), 0.0, 1.0), 5.0);
-    vec3 color = vec3(0.003, 0.004, 0.007) + mirrored(reflect(rd, pane)) * fresnel;
+    // The real city behind the camera, ray-traced in every pane
+    vec3 mirrored = traceCity(vWorld + n * 0.6, reflect(rd, pane), uReach * 1.6, uSteps + 1, 0.5) * 1.3;
+    vec3 color = vec3(0.003, 0.004, 0.007) + mirrored * fresnel;
 
     // Offices are two bays wide
     float office = floor(p.x / 2.0);
@@ -141,13 +141,18 @@ const glassFragment = /* glsl */ `
           vec2 s = q.xy - vec2(mid, 0.0);
           float sofa = step(max(abs(s.x) - 1.25, s.y - 0.70), 0.0);
           float cushions = step(length(vec2(abs(abs(s.x) - 0.7) * 1.1, s.y - 0.62)), 0.2);
-          float globe = step(length(q.xy - vec2(mid, 2.35)), 0.26);
-          float shade = step(abs(q.x - mid + 1.8), 0.24 - 0.12 * (q.y - 1.35)) * step(abs(q.y - 1.6), 0.2);
+          // Lamps fade out over at least a pixel and a half: a hard edge this bright would sparkle as the camera moves
+          float soft = max(0.012, 1.5 * max(blur.x * bay, blur.y * ${STOREY.toFixed(1)}));
+          float hang = length(q.xy - vec2(mid, 2.35));
+          float globe = 1.0 - smoothstep(0.26 - soft, 0.26 + soft, hang);
+          float shade = (1.0 - smoothstep(-soft, soft, abs(q.x - mid + 1.8) - 0.24 + 0.12 * (q.y - 1.35))) * (1.0 - smoothstep(0.2 - soft, 0.2 + soft, abs(q.y - 1.6)));
           float stick = max(step(abs(q.x - mid + 1.8), 0.02) * step(q.y, 1.4), step(abs(q.x - mid), 0.012) * step(2.4, q.y));
-          if (max(globe, shade) > 0.5) { surface = vec3(2.6); depth = 1.0; }
-          else if (cushions > 0.5) surface = vec3(0.72, 0.52, 0.36);
+          if (cushions > 0.5) surface = vec3(0.72, 0.52, 0.36);
           else if (sofa > 0.5) surface = vec3(0.34, 0.29, 0.24) * (0.6 + 0.6 * smoothstep(0.0, 0.7, s.y));
           else if (stick > 0.5) surface = vec3(0.10, 0.07, 0.04);
+          float lampLit = max(globe, shade);
+          surface = mix(surface, vec3(1.5), lampLit) + vec3(0.30, 0.24, 0.18) * exp(-hang * 2.2);
+          depth = mix(depth, 1.0, lampLit);
         } else for (int i = 0; i < 2; i++) {
           float z = 1.6 + float(i) * 2.1;
           float at = z / max(dir.z, 1e-3);
@@ -159,13 +164,13 @@ const glassFragment = /* glsl */ `
           shape = max(shape, step(abs(abs(x) - 0.84), 0.03) * step(q.y, 0.92));
           float screen = step(abs(x + 0.25), 0.36) * step(abs(q.y - 1.33), 0.23);
           float chair = step(length(vec2(x - 0.45, (q.y - 1.0) * 0.7)), 0.25) * step(0.5, seat);
-          if (screen > 0.5) { surface = vec3(0.30, 0.42, 0.60) * (0.5 + 0.5 * step(0.4, fract(q.y * 21.0))); depth = 1.0; break; }
+          if (screen > 0.5) { surface = vec3(0.30, 0.42, 0.60) * mix(0.5 + 0.5 * step(0.4, fract(q.y * 21.0)), 0.8, smoothstep(0.006, 0.02, blur.y * ${STOREY.toFixed(1)})); depth = 1.0; break; }
           if (max(shape, chair) > 0.5) { surface = vec3(0.045, 0.038, 0.035); break; }
         }
         // Some rooms have a curtain part-drawn
         float drawn = hash(id + 55.0);
         if (home > 0.5 ? abs(from.x / room.x - 0.5) > 0.445 : drawn > 0.68 && fract(p.x / 2.0) < (drawn - 0.55) * 1.6) {
-          surface = vec3(0.52, 0.45, 0.38) * (0.72 + 0.28 * sin(from.x * 34.0 + sin(from.y * 1.7)));
+          surface = vec3(0.52, 0.45, 0.38) * (0.72 + 0.28 * sin(from.x * 34.0 + sin(from.y * 1.7)) * (1.0 - smoothstep(0.03, 0.09, blur.x * bay)));
           depth = 0.9;
         }
         inside = mix(surface * depth, vec3(0.42), far);
@@ -175,7 +180,7 @@ const glassFragment = /* glsl */ `
 
     // Opaque panel hiding each floor plate, with a fine metal transom above it
     float panel = 1.0 - smoothstep(0.17 - blur.y, 0.17 + blur.y, f.y);
-    color = mix(color, vec3(0.010, 0.011, 0.015) + mirrored(reflect(rd, n)) * fresnel * 0.5, panel * (1.0 - far) * (1.0 - home));
+    color = mix(color, vec3(0.010, 0.011, 0.015) + mirrored * fresnel * 0.5, panel * (1.0 - far) * (1.0 - home));
     float transom = 1.0 - smoothstep(0.010, 0.010 + blur.y * 1.5, abs(f.y - 0.175));
     color = mix(color, vec3(0.040, 0.034, 0.030), transom * (1.0 - far) * (1.0 - home));
     color += spill(vWorld) * 0.035;
@@ -189,16 +194,22 @@ const metalFragment = /* glsl */ `
   ${noiseGLSL}
   ${skyGLSL}
   ${spillGLSL}
+  ${hdrSkyGLSL}
+  ${moonGLSL}
   void main() {
     vec3 n = normalize(vFace);
     vec3 rd = normalize(vWorld - cameraPosition);
-    float brushed = 0.82 + 0.36 * noise(vec3(vWorld.x * 7.0 + vWorld.z * 7.0, vWorld.y * 0.6, 1.0));
+    float streak = vWorld.x * 7.0 + vWorld.z * 7.0;
+    // Fades to its average before the streaks get finer than the pixels
+    float brushed = mix(0.82 + 0.36 * noise(vec3(streak, vWorld.y * 0.6, 1.0)), 1.0, smoothstep(0.2, 0.7, fwidth(streak)));
     float joint = smoothstep(0.0, 0.03, abs(fract(vWorld.y / ${STOREY.toFixed(1)} + 0.5) - 0.5));
     vec3 bronze = vec3(0.30, 0.215, 0.155) * brushed;
     vec3 r = reflect(rd, n);
     float fresnel = 0.35 + 0.65 * pow(1.0 - clamp(dot(-rd, n), 0.0, 1.0), 4.0);
     vec3 ambient = duskSky(vec3(n.x, abs(n.y) + 0.12, n.z), uSun, 1.0) * 0.9 + vec3(0.050, 0.030, 0.018) * exp(-vWorld.y / 60.0);
-    vec3 color = bronze * ambient + bronze * duskSky(vec3(r.x, abs(r.y), r.z), uSun, 1.0) * fresnel * 1.5;
+    vec3 color = bronze * ambient + bronze * textureLod(uSky, vec3(r.x, abs(r.y), r.z), 3.5).rgb * fresnel * 1.7;
+    float facingMoon = max(dot(n, uMoon), 0.0);
+    if (facingMoon > 0.0) color += bronze * MOONLIGHT * facingMoon * moonShadow(vWorld, n) * 2.2;
     color += bronze * vec3(0.10, 0.062, 0.034);
     color += bronze * spill(vWorld) * 2.4;
     gl_FragColor = vec4(air(color * (0.55 + 0.45 * joint), vWorld), 1.0);
@@ -218,7 +229,7 @@ function instances(boxes: Box[], material: THREE.Material) {
 /** Top of the mast, where the red beacon sits. */
 export const TOWER_TIP = new THREE.Vector3(10, FLOOR_Y + 41, -4.6);
 
-export function createTower(uniforms: Record<string, THREE.IUniform>) {
+export function createTower(uniforms: Record<string, THREE.IUniform>, radius: number) {
   const group = new THREE.Group();
   const { width, height } = ROOM;
   const middle = (FRONT + BACK) / 2;
@@ -227,7 +238,8 @@ export function createTower(uniforms: Record<string, THREE.IUniform>) {
   /* ── Glass volumes: the office tower, then the two wings of the penthouse ── */
   const glass: Box[] = [[WIDE, DECK, DEEP, 0, DECK / 2, middle]];
   for (const s of [-1, 1]) glass.push([WING - 6, STOREY, wingDepth, s * (WING + 6) / 2, FLOOR_Y + STOREY / 2, (WING_FRONT + BACK) / 2]);
-  group.add(instances(glass, new THREE.ShaderMaterial({ uniforms, vertexShader: instancedVertex, fragmentShader: glassFragment })));
+  const body = instances(glass, new THREE.ShaderMaterial({ uniforms, vertexShader: instancedVertex, fragmentShader: glassFragment(radius) }));
+  group.add(body);
 
   /* ── Bronze fins and floor edges ── */
   const metal: Box[] = [];
@@ -259,10 +271,11 @@ export function createTower(uniforms: Record<string, THREE.IUniform>) {
   // Mast on the shoulder of the roof
   const { x, y, z } = TOWER_TIP;
   metal.push([0.8, 14, 0.8, x, FLOOR_Y + 9, z], [0.42, 14, 0.42, x, FLOOR_Y + 22, z], [0.18, y - FLOOR_Y - 28, 0.18, x, (y + FLOOR_Y + 28) / 2, z]);
-  group.add(instances(metal, new THREE.ShaderMaterial({ uniforms, vertexShader: instancedVertex, fragmentShader: metalFragment })));
+  const frame = instances(metal, new THREE.ShaderMaterial({ uniforms, vertexShader: instancedVertex, fragmentShader: metalFragment }));
+  group.add(frame);
 
   /* ── Light lines ── */
-  const glow = (power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.64, 0.34).multiplyScalar(power) });
+  const glow = (power: number) => lampMaterial(new THREE.Color(1, 0.64, 0.34), power);
   const lines: Box[] = [
     [WIDE + 1.2, 0.07, 0.1, 0, DECK - 0.52, FRONT + 0.6],
     [WIDE + 1.2, 0.07, 0.1, 0, DECK - 0.52, BACK - 0.6],
@@ -272,6 +285,8 @@ export function createTower(uniforms: Record<string, THREE.IUniform>) {
     lines.push([0.1, 0.07, DEEP + 1.2, s * (WIDE / 2 + 0.6), DECK - 0.52, middle]);
     lines.push([WING - 6 + 1.2, 0.05, 0.07, s * ((WING + 6) / 2 + 0.8), FLOOR_Y + STOREY - 0.02, WING_FRONT + 2.2]);
   }
-  group.add(instances(lines, glow(3.2)), instances([[4.6, 0.04, 6, 0, roof + 0.67, -1.5]], glow(0.9)));
-  return group;
+  const lit = [instances(lines, glow(3.2)), instances([[4.6, 0.04, 6, 0, roof + 0.67, -1.5]], glow(0.9))];
+  lit.forEach(mesh => roundNormals(mesh.geometry));
+  group.add(...lit);
+  return { group, solids: [body, frame] };
 }

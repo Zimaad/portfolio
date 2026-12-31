@@ -35,12 +35,12 @@ export default function FAQ() {
   };
 
   return (
-    <section id="faq" data-stage="6" className="section-shell faq-section">
+    <section id="faq" data-stage="7" className="section-shell faq-section">
       <div className="max-w-screen-xl mx-auto grid md:grid-cols-12 gap-16">
         <div className="md:col-span-4">
-          <p className="geist text-[10px] tracking-[0.2em] text-primary mb-4">05 / FAQ</p>
+          <p className="geist text-xs tracking-[0.18em] text-primary mb-4">05 / FAQ</p>
           <h2 className="cormorant text-5xl md:text-6xl text-on-surface">Common Questions</h2>
-          <p className="manrope text-on-surface-variant font-light mt-6 leading-relaxed">
+          <p className="manrope faq-text mt-6">
             Everything you need to know before we start working together.
           </p>
         </div>
@@ -49,17 +49,17 @@ export default function FAQ() {
           {faqs.map((faq, index) => (
             <div
               key={index}
-              className="border-t border-outline-variant/15 last:border-b"
+              className="faq-item"
             >
               <button
                 onClick={() => toggle(index)} aria-expanded={openIndex === index} aria-controls={`faq-answer-${index}`} id={`faq-question-${index}`}
-                className="w-full py-7 flex justify-between items-center text-left group"
+                className="w-full py-6 flex justify-between items-center text-left group"
               >
-                <h3 className="cormorant text-xl md:text-2xl text-on-surface group-hover:text-primary transition-colors duration-300 pr-8">
+                <h3 className="cormorant faq-question text-on-surface group-hover:text-primary transition-colors duration-300 pr-8">
                   {faq.question}
                 </h3>
                 <span
-                  aria-hidden="true" className="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-all duration-300 shrink-0"
+                  aria-hidden="true" className="material-symbols-outlined text-on-surface group-hover:text-primary transition-all duration-300 shrink-0"
                   style={{
                     transform: openIndex === index ? 'rotate(45deg)' : 'rotate(0deg)',
                     transition: 'transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)',
@@ -76,7 +76,7 @@ export default function FAQ() {
                   transition: 'grid-template-rows 0.5s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.3s ease',
                 }}
               >
-                <div className="min-h-0 overflow-hidden"><p className="manrope text-on-surface-variant font-light leading-relaxed pb-7 max-w-2xl">
+                <div className="min-h-0 overflow-hidden"><p className="manrope faq-text pb-7 max-w-2xl">
                   {faq.answer}
                 </p></div>
               </div>

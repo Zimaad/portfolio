@@ -3,7 +3,7 @@ import type { World as WorldInstance } from '../world/engine';
 import { loadProgress, measureStages, stageAt } from '../world/journey';
 
 // With reduced motion the camera never flies: each section gets one fixed view.
-const STILLS = [0, 1.5, 2.5, 3.6, 5.3, 5.6, 6.6, 8, 8.6];
+const STILLS = [0, 1.6, 3.15, 3.6, 5, 5.5, 6.5, 7.5, 8.6];
 
 /** The fixed 3D backdrop. Reads the page's data-stage markers and flies the camera to match. */
 export default function World() {

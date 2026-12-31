@@ -161,6 +161,80 @@ export const concrete = () => surface(1024, (c, b) => {
   }
 });
 
+/** Brickwork with stone bands, for the older facades. Tiles every 3.6 m, one storey. */
+export const masonry = () => surface(1024, (c, b) => {
+  c.fillStyle = '#5b5049'; c.fillRect(0, 0, 1024, 1024);
+  b.fillStyle = '#404040'; b.fillRect(0, 0, 1024, 1024);
+  const [w, h] = [64, 21.33];
+  for (let row = 0; row < 48; row++) for (let i = -1; i < 17; i++) {
+    const x = i * w + (row % 2) * w / 2;
+    const tone = Math.random();
+    c.fillStyle = `hsl(${12 + tone * 14} ${20 + tone * 16}% ${34 + tone * 20}%)`;
+    c.fillRect(x + 1.5, row * h + 1.5, w - 3, h - 3);
+    const level = 130 + tone * 70;
+    b.fillStyle = `rgb(${level},${level},${level})`; b.fillRect(x + 1.5, row * h + 1.5, w - 3, h - 3);
+  }
+  // A band of dressed stone at every floor
+  for (let i = 0; i < 8; i++) {
+    const v = 150 + Math.random() * 30;
+    c.fillStyle = `rgb(${v},${v - 8},${v - 18})`; c.fillRect(i * 128 + 1, 0, 126, 86);
+    b.fillStyle = '#e0e0e0'; b.fillRect(i * 128 + 1, 0, 126, 86);
+  }
+  // Rain streaks and soot
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * 1024;
+    const g = c.createLinearGradient(0, 86, 0, 86 + between(150, 800));
+    g.addColorStop(0, `rgba(24,20,18,${between(0.08, 0.3)})`); g.addColorStop(1, 'rgba(24,20,18,0)');
+    c.fillStyle = g; c.fillRect(x, 86, between(3, 26), 938);
+  }
+  for (let i = 0; i < 40; i++) blotch(c, 1024, between(60, 240), Math.random() > 0.5 ? '235,220,204' : '30,26,24', between(0.05, 0.16));
+});
+
+/** Worn asphalt: aggregate, patched repairs, cracks and tar seams. Tiles every 12 m. */
+export const asphalt = () => surface(1024, (c, b) => {
+  c.fillStyle = '#6c6b6d'; c.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 60; i++) blotch(c, 1024, between(50, 260), Math.random() > 0.5 ? '176,172,168' : '30,30,34', between(0.08, 0.24));
+  for (let i = 0; i < 7; i++) {
+    c.fillStyle = `rgba(28,28,32,${between(0.25, 0.5)})`;
+    c.fillRect(between(0, 820), between(0, 820), between(60, 200), between(50, 200));
+  }
+  for (let i = 0; i < 26000; i++) {
+    const v = Math.random();
+    const [x, y] = [Math.random() * 1024, Math.random() * 1024];
+    c.fillStyle = v > 0.5 ? `rgba(220,216,210,${v * 0.22})` : `rgba(12,12,14,${0.3 - v * 0.3})`; c.fillRect(x, y, 2, 2);
+    b.fillStyle = v > 0.5 ? 'rgba(230,230,230,.4)' : 'rgba(30,30,30,.4)'; b.fillRect(x, y, 2, 2);
+  }
+  for (let i = 0; i < 14; i++) {
+    let [x, y, turn] = [Math.random() * 1024, Math.random() * 1024, Math.random() * 6.28];
+    c.strokeStyle = 'rgba(14,14,16,.7)'; c.lineWidth = between(1.5, 4);
+    c.beginPath(); c.moveTo(x, y);
+    for (let j = 0; j < 40; j++) { x += Math.cos(turn) * 13; y += Math.sin(turn) * 13; turn += between(-0.5, 0.5); c.lineTo(x, y); }
+    c.stroke();
+  }
+});
+
+/** Flat roofs: gravel, felt seams, ducts, vents and walkways. Tiles every 24 m. */
+export const roofing = () => surface(1024, (c, b) => {
+  c.fillStyle = '#77736f'; c.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 60; i++) blotch(c, 1024, between(40, 240), Math.random() > 0.5 ? '190,184,176' : '34,33,34', between(0.1, 0.3));
+  for (let i = 0; i < 9000; i++) { c.fillStyle = `rgba(${Math.random() > 0.5 ? '210,204,196' : '22,22,24'},.25)`; c.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2); }
+  c.fillStyle = 'rgba(20,20,22,.5)';
+  for (let i = 0; i < 8; i++) c.fillRect(0, i * 128, 1024, 3);
+  const unit = (x: number, y: number, w: number, h: number) => {
+    c.fillStyle = 'rgba(8,8,10,.55)'; c.fillRect(x + 7, y + 9, w, h);
+    c.fillStyle = '#b4b1ac'; c.fillRect(x, y, w, h);
+    c.fillStyle = '#8c8a87'; c.fillRect(x + 4, y + 4, w - 8, h - 8);
+    b.fillStyle = '#ffffff'; b.fillRect(x, y, w, h);
+    for (let fx = x + 26; fx < x + w - 14; fx += 48) {
+      c.fillStyle = '#1b1b1e'; c.beginPath(); c.arc(fx, y + h / 2, Math.min(18, h / 2 - 8), 0, 7); c.fill();
+      c.strokeStyle = '#a5a29d'; c.lineWidth = 2; c.stroke();
+    }
+  };
+  for (const [x, y, w, h] of [[80, 90, 210, 74], [80, 210, 210, 74], [560, 120, 110, 110], [700, 430, 230, 80], [180, 620, 120, 160], [480, 760, 260, 76], [820, 720, 90, 90]]) unit(x, y, w, h);
+  c.fillStyle = '#9b9893'; c.fillRect(300, 120, 260, 18); c.fillRect(430, 138, 18, 470); c.fillRect(448, 460, 252, 16);
+  c.fillStyle = 'rgba(200,192,180,.35)'; c.fillRect(0, 552, 1024, 34);
+});
+
 /** Pebbled leather. */
 export const leather = () => surface(512, (c, b) => {
   c.fillStyle = '#d6cfc9'; c.fillRect(0, 0, 512, 512);
@@ -253,13 +327,6 @@ export const shine = () => canvasTexture(128, 128, c => {
   c.fillStyle = g; c.fillRect(0, 0, 128, 128);
 });
 
-/** Soft dark smudge laid under furniture so it sits on the floor. */
-export const contactShadow = () => canvasTexture(128, 128, c => {
-  const g = c.createRadialGradient(64, 64, 4, 64, 64, 64);
-  g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(0.5, 'rgba(0,0,0,.4)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-});
-
 export type Painted = ReturnType<typeof paintSurfaces>;
 
 export const paintSurfaces = () => ({
@@ -271,4 +338,7 @@ export const paintSurfaces = () => ({
   parquet: parquet(),
   rug: rug(),
   marble: marble(),
+  masonry: masonry(),
+  asphalt: asphalt(),
+  roofing: roofing(),
 });

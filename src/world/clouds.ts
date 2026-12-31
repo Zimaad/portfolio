@@ -96,11 +96,11 @@ export function createClouds(noise: THREE.Texture, small: boolean) {
   quad.frustumCulled = false;
   scene.add(quad);
 
-  const height = track([4.2, 2.6], [4.42, 1.55], [4.6, 0.62], [4.78, 0.16], [4.95, -0.25]);
-  const pitch = track([4.2, -14], [4.42, -13], [4.6, -20], [4.8, -26], [4.95, -20]);
-  const travel = track([4.2, 0], [4.95, 5.5]);
-  const fov = track([4.2, 62], [4.95, 58]);
-  const night = track([4.4, 0], [4.72, 0.8], [4.9, 1]);
+  const height = track([2.12, 2.7], [2.4, 1.65], [2.64, 0.92], [2.8, 0.46], [2.95, 0.2]);
+  const pitch = track([2.12, -14], [2.42, -12], [2.64, -13], [2.82, -20], [2.95, -20]);
+  const travel = track([2.12, 0], [2.95, 6.4]);
+  const fov = track([2.12, 62], [2.95, 58]);
+  const night = track([2.5, 0], [2.8, 0.42], [2.94, 0.6]);
   const pose = new THREE.Object3D();
   const matrix = new THREE.Matrix4();
 

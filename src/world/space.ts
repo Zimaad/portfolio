@@ -418,16 +418,15 @@ export function createSpace(renderer: THREE.WebGLRenderer, textures: SpaceTextur
   haze.renderOrder = -3;
   scene.add(haze, stars, sun, ground, clouds, air);
 
-  /* ── Flight path: one full lap of the planet, westwards, ending over India at sunset ── */
+  /* ── Flight path: straight in, westwards out of the night, ending over India at sunset ── */
   const path = {
-    lon: track([0, 142], [1, 78], [1.6, 28], [2.4, -48], [3.1, -214], [4, -277], [4.5, -290]),
-    lat: track([0, 20], [1, 12], [2, 16], [3, 26], [4, 22], [4.5, 20]),
-    distance: track([0, 1.95], [1, 2.3], [1.6, 2.75], [2.4, 2.5], [3.1, 1.75], [4, 1.15], [4.5, 1.045]),
-    // Angle away from straight down, compass heading of "up", and a sideways turn that frames the globe
-    pitch: track([0, 21], [1, 5], [1.6, 0], [2.4, 4], [3.1, 18], [4, 62], [4.5, 74]),
-    heading: track([0, -84], [1, -40], [1.6, 0], [2.4, 0], [3.1, -60], [4, -96], [4.5, -98]),
-    yaw: track([0, 0], [1, 10], [1.3, 14], [1.66, -15], [2.4, -13], [3.1, 0], [4, 0]),
-    fov: track([0, 38], [1, 40], [3.2, 42], [4, 48], [4.5, 62]),
+    lon: track([0, 142], [1, 106], [2, 83], [2.5, 70]),
+    lat: track([0, 20], [1, 22], [2, 22], [2.5, 20]),
+    distance: track([0, 1.95], [1, 1.52], [2, 1.15], [2.5, 1.045]),
+    // Angle away from straight down, and compass heading of "up"
+    pitch: track([0, 21], [1, 36], [2, 62], [2.5, 74]),
+    heading: track([0, -84], [1, -89], [2, -96], [2.5, -98]),
+    fov: track([0, 38], [1, 42], [2, 48], [2.5, 62]),
   };
 
   const radial = new THREE.Vector3();
@@ -444,9 +443,9 @@ export function createSpace(renderer: THREE.WebGLRenderer, textures: SpaceTextur
     update(t: number, time: number, pointer: THREE.Vector2, dpr: number, arriving: number) {
       const approach = arriving * (1 - smoothstep(0, 1, t));
       const portrait = camera.aspect < 1;
-      const sway = Math.sin(time * 0.09) * (1 - smoothstep(3.2, 4.2, t));
+      const sway = Math.sin(time * 0.09) * (1 - smoothstep(1.2, 2.2, t));
       const height = path.distance(t) + approach * 1.5;
-      const distance = portrait ? 1 + (height - 1) * (1 + 0.42 * (1 - smoothstep(3, 4, t))) : height;
+      const distance = portrait ? 1 + (height - 1) * (1 + 0.42 * (1 - smoothstep(1, 2, t))) : height;
       direction(path.lon(t) + approach * 26 + sway * 1.6 - pointer.x * 1.5, path.lat(t) + pointer.y * 1.2, radial);
       east.set(radial.z, 0, -radial.x).normalize();
       north.crossVectors(radial, east);
@@ -457,7 +456,6 @@ export function createSpace(renderer: THREE.WebGLRenderer, textures: SpaceTextur
       camera.position.copy(radial).multiplyScalar(distance);
       camera.up.copy(ahead).multiplyScalar(Math.cos(pitch)).addScaledVector(radial, Math.sin(pitch));
       camera.lookAt(target.copy(camera.position).add(forward));
-      camera.rotateY(path.yaw(t) * RAD * (portrait ? 0.15 : 1));
       camera.fov = path.fov(t);
       camera.updateProjectionMatrix();
       sun.quaternion.copy(camera.quaternion);

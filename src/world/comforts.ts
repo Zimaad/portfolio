@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { createFlames } from './flames';
 import { ROOM, type Kit } from './room';
 
+/** The chandelier's globes: size, and position below its ceiling plate. */
+const GLOBES = Array.from({ length: 13 }, (_, i) => {
+  const out = 0.13 + 0.62 * Math.sqrt(i / 13);
+  return { size: 0.062 + ((i * 3) % 4) * 0.012, x: Math.cos(i * 2.4) * out, drop: 0.34 + ((i * 5) % 7) * 0.085, z: Math.sin(i * 2.4) * out * 0.8 };
+});
+const plate = () => new THREE.Vector3(0, ROOM.height - 0.34, -1.7);
+/** Where the globes hang in the room, so the floor can mirror them. */
+export const globeSpots = () => GLOBES.map(({ size, x, drop, z }) => new THREE.Vector3(x, -drop - size, z).add(plate()));
+
 /** What turns the room into a home: a marble fireplace, a velvet sofa, a chandelier,
     candles, a telescope and heavy curtains. */
 export function createComforts(kit: Kit) {
@@ -101,27 +110,21 @@ export function createComforts(kit: Kit) {
   lathe([[0.02, 0], [0.09, 0.03], [0.13, 0.085]], mats.cream, 0.52, 0.488, 0.5, table);
 
   /* ── By the armchair: round rug, footstool, small table ── */
-  add(new THREE.CylinderGeometry(1.55, 1.55, 0.03, 72), mats.shag, 4.0, 0.015, -2.75);
+  add(new THREE.CylinderGeometry(1.55, 1.55, 0.03, 72), mats.roundRug, 4.0, 0.015, -2.75);
   rod(0.33, 0.3, mats.leather, 3.02, 0.24, -2.6, group, 0.33);
   for (const y of [0.11, 0.37]) add(new THREE.TorusGeometry(0.325, 0.02, 10, 40).rotateX(Math.PI / 2), mats.leather, 3.02, y, -2.6);
   box(0.5, 0.03, 0.36, mats.knit, 3.02, 0.405, -2.6, group, 0.014).rotation.y = 0.3;
 
   /* ── Chandelier: blown-glass globes on brass stems ── */
-  const light = set(0, ROOM.height - 0.34, -1.7);
+  const light = set(...plate().toArray());
   rod(0.24, 0.03, mats.brass, 0, -0.015, 0, light);
   const bulb = glow(0xffbe7c, 2.7);
-  for (let i = 0; i < 13; i++) {
-    const turn = i * 2.4;
-    const out = 0.13 + 0.62 * Math.sqrt(i / 13);
-    const drop = 0.34 + ((i * 5) % 7) * 0.085;
-    const x = Math.cos(turn) * out;
-    const z = Math.sin(turn) * out * 0.8;
+  for (const { size, x, drop, z } of GLOBES) {
     const stem = new THREE.Vector3(x, -drop, z);
     const from = new THREE.Vector3(x * 0.25, -0.02, z * 0.25);
     const mesh = rod(0.0055, stem.distanceTo(from), mats.brass, 0, 0, 0, light);
     mesh.position.copy(stem).add(from).multiplyScalar(0.5);
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), from.clone().sub(stem).normalize());
-    const size = 0.062 + ((i * 3) % 4) * 0.012;
     rod(0.02, 0.04, mats.brass, x, -drop, z, light);
     add(new THREE.SphereGeometry(size, 24, 18), bulb, x, -drop - size, z, light, false);
   }

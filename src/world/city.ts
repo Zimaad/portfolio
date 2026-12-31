@@ -3,14 +3,14 @@ import { DUSK_SUN } from './clouds';
 import { noiseGLSL, skyGLSL } from './glsl';
 import { smoothstep, track } from './journey';
 import { FLOOR_Y, createRoom } from './room';
+import { createSky, hdrSkyGLSL } from './sky';
 import type { Painted } from './surfaces';
-import { TOWER_TIP, createTower } from './tower';
-
-const BLOCK = 80;
-const STOREY = 3.6;
+import { TOWER_TIP, WIDE, createTower } from './tower';
+import { BLOCK, MOON, STOREY, cityTraceGLSL, createMoonShade, createPlan, moonGLSL, windowsGLSL, type Lot } from './trace';
 
 /* Facades are drawn entirely in the shader: every window is a cell with its own light, and up
-   close each lit cell is ray-traced as a small furnished box, so offices have real depth. */
+   close each lit cell is ray-traced as a small furnished box, so offices have real depth. The
+   glass fires a second ray back out into the city and mirrors whatever building it lands on. */
 const facadeVertex = /* glsl */ `
   attribute vec4 aLook;
   varying vec3 vLocal, vNormalDir, vWorld, vSize;
@@ -26,12 +26,19 @@ const facadeVertex = /* glsl */ `
   }
 `;
 
-const facadeFragment = /* glsl */ `
+const facadeFragment = (radius: number) => /* glsl */ `
   uniform vec3 uSun;
+  uniform float uReach;
+  uniform int uSteps;
+  uniform sampler2D uMasonry, uPanel, uRoofing;
   varying vec3 vLocal, vNormalDir, vWorld, vSize;
   varying vec4 vLook;
   ${noiseGLSL}
   ${skyGLSL}
+  ${hdrSkyGLSL}
+  ${windowsGLSL}
+  ${cityTraceGLSL(radius)}
+  ${moonGLSL}
   vec3 haze(vec3 color, vec3 world) {
     vec3 ray = world - cameraPosition;
     float dist = length(ray);
@@ -43,38 +50,38 @@ const facadeFragment = /* glsl */ `
   void main() {
     vec3 n = normalize(vNormalDir);
     vec3 rd = normalize(vWorld - cameraPosition);
+    float dist = length(vWorld - cameraPosition);
+    // Light falling on this face: moon with a soft shadow, sky from the HDR image (less of it deep
+    // in a street, where the buildings opposite hide it), and lamps bouncing up from below
+    float facingMoon = max(dot(n, uMoon), 0.0);
+    float moon = facingMoon > 0.0 ? facingMoon * moonShadow(vWorld, n) : 0.0;
+    float open = mix(0.35, 1.0, smoothstep(0.0, 85.0, vWorld.y));
+    vec3 light = MOONLIGHT * moon * 4.0 + skyLight(n) * open * 1.8;
     vec3 color;
     if (abs(n.y) > 0.5) {
-      float plant = step(0.62, noise(vec3(floor(vWorld.xz / 3.0), vLook.x * 30.0)));
-      color = vec3(0.010, 0.012, 0.018) * (0.7 + plant * 0.8);
+      vec3 roof = texture2D(uRoofing, vWorld.xz / 24.0 + vLook.xw * 7.0).rgb;
+      color = roof * roof * light * 0.75;
+      // Parapet: a lit edge with a dark gutter inside it
       vec2 rim = min(vLocal.xz, vSize.xz - vLocal.xz);
-      color += vec3(0.05, 0.04, 0.035) * (1.0 - smoothstep(0.0, 0.7, min(rim.x, rim.y)));
+      float edge = min(rim.x, rim.y);
+      color *= mix(1.0, 0.45, smoothstep(0.4, 0.6, edge) * smoothstep(2.6, 0.7, edge));
+      color += light * 0.30 * (1.0 - smoothstep(0.35, 0.5, edge));
     } else {
       bool side = abs(n.x) > 0.5;
-      vec2 p = side ? vec2(vLocal.z, vLocal.y) : vec2(vLocal.x, vLocal.y);
-      float width = side ? vSize.z : vSize.x;
-      float columns = max(1.0, floor(width / mix(2.6, 5.2, vLook.w)));
-      vec2 size = vec2(width / columns, ${STOREY.toFixed(1)});
+      vec2 p = side ? vLocal.zy : vLocal.xy;
+      vec2 size = facadeCell(vLook, side ? vSize.z : vSize.x);
       vec2 cell = floor(p / size);
       vec2 f = fract(p / size);
       vec2 blur = fwidth(p / size);
       float far = clamp(max(blur.x, blur.y) * 2.4 - 0.35, 0.0, 1.0);
 
-      float id = vLook.x * 91.0 + (side ? 17.0 : 0.0) + n.x * 3.0 + n.z * 5.0;
+      float id = facadeId(vLook, n);
       float glassy = step(0.45, vLook.z);
       vec2 frame = mix(vec2(0.20, 0.26), vec2(0.045, 0.10), glassy);
       vec2 edge = smoothstep(frame - blur, frame + blur, f) * smoothstep(frame - blur, frame + blur, 1.0 - f);
       float window = mix(edge.x * edge.y, (1.0 - 2.0 * frame.x) * (1.0 - 2.0 * frame.y), far);
-
-      float floorMood = hash(vec2(cell.y, id));
-      float chance = vLook.y * (0.35 + 1.3 * floorMood * floorMood);
-      float wing = noise(vec3(cell * vec2(0.23, 0.6), id));
-      float roll = hash(cell + id * 7.3);
-      float on = step(roll, chance * smoothstep(0.28, 0.7, wing) * 1.7);
-      float tone = hash(cell.yx + id * 3.1);
-      vec3 lamp = mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.76, 0.48), tone);
-      lamp = mix(lamp, vec3(0.60, 0.78, 1.0), step(0.86, hash(vec2(cell.y * 0.7, id + 2.0))));
-      float power = 0.30 + 0.75 * tone * tone;
+      float roll;
+      vec3 lamp = windowLight(cell, id, vLook, roll);
 
       // Interior of the room behind this window
       vec3 inside = vec3(0.62);
@@ -99,13 +106,26 @@ const facadeFragment = /* glsl */ `
         inside = mix(inside, vec3(0.62), smoothstep(0.2, 0.6, far));
       }
 
-      vec3 bounce = duskSky(reflect(rd, n), uSun, 1.0);
-      float fresnel = 0.13 + 0.87 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
-      vec3 skin = mix(vec3(0.030, 0.027, 0.027), vec3(0.010, 0.014, 0.021), glassy);
-      float facing = 0.55 + 0.45 * max(dot(n, normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
-      vec3 wallColor = skin * facing + skin * exp(-vWorld.y / 34.0) * vec3(5.0, 3.0, 1.5);
-      vec3 glass = vec3(0.004, 0.006, 0.010) + bounce * fresnel * 0.9;
-      color = mix(wallColor, glass + lamp * power * inside * on * 1.9, window);
+      // Brick or board-marked concrete on older buildings, dark metal on the glass ones
+      vec2 at = vec2(p.x + vLook.x * 37.0, p.y) / ${STOREY.toFixed(1)};
+      vec3 stone = vLook.w > 0.5 ? texture2D(uMasonry, at).rgb : texture2D(uPanel, at * 0.7).rgb * vec3(0.80, 0.78, 0.76);
+      stone *= stone * mix(vec3(1.0), vec3(1.05, 0.86, 0.72), hash(vLook.xy));
+      vec3 skin = mix(stone * 0.85, vec3(0.055, 0.058, 0.066), glassy);
+      light += vec3(0.80, 0.42, 0.17) * exp(-vWorld.y / 15.0) * 0.34 + vec3(0.30, 0.16, 0.08) * exp(-vWorld.y / 70.0) * 0.12;
+      // Windows are set back, so each opening shades itself at the top
+      float reveal = mix(1.0 - 0.45 * smoothstep(0.10, 0.0, abs(f.y - (1.0 - frame.y))) * (1.0 - far), 1.0, glassy);
+      vec3 wallColor = skin * light * reveal;
+
+      float fresnel = 0.07 + 0.93 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+      vec3 bent = normalize(n + (vec3(hash(cell + id), hash(cell.yx + id), hash(cell + id + 5.0)) - 0.5) * 0.035);
+      vec3 r = reflect(rd, bent);
+      vec3 bounce;
+      float near = 1.0 - smoothstep(uReach * 0.75, uReach, dist);
+      vec3 plain = mix(vec3(0.016, 0.015, 0.021), textureLod(uSky, vec3(r.x, abs(r.y), r.z), 2.5).rgb, smoothstep(-0.02, 0.22, r.y));
+      if (near > 0.0 && window > 0.02) bounce = mix(plain, traceCity(vWorld + n * 0.1, r, 520.0, uSteps, 0.8), near);
+      else bounce = plain;
+      vec3 glass = vec3(0.003, 0.004, 0.007) + bounce * fresnel * mix(0.8, 1.25, glassy);
+      color = mix(wallColor, glass + lamp * inside * 1.9 * (1.0 - fresnel), window);
     }
     gl_FragColor = vec4(haze(color, vWorld), 1.0);
   }
@@ -125,6 +145,9 @@ interface Tower { x: number; z: number; w: number; d: number; from: number; to: 
 function planCity(radius: number) {
   const random = seeded(20);
   const boxes: Tower[] = [];
+  // The same buildings, listed by block for the ray tracer
+  const lotsByBlock = new Map<string, Lot[]>();
+  lotsByBlock.set('0,0', [{ x: 0, z: 4, w: WIDE, d: 22.6, shoulder: FLOOR_Y, neck: FLOOR_Y, height: FLOOR_Y, look: [0.31, 0.16, 0.9, 0.2] }]);
   const beacons: number[] = [];
   const hubs = [[-520, -820, 330, 300], [430, -980, 300, 340], [40, -1500, 420, 300], [-620, 260, 280, 210], [560, 180, 260, 220], [-260, 900, 240, 150], [900, -300, 300, 200]];
   const add = (x: number, z: number, w: number, d: number, from: number, to: number, look: Tower['look']) => boxes.push({ x, z, w, d, from, to, look });
@@ -150,9 +173,12 @@ function planCity(radius: number) {
         const d = ld * (0.78 + random() * 0.2);
         const x = cx + lx;
         const z = cz + lz;
-        if (height > 95) {
-          const shoulder = height * (0.42 + random() * 0.3);
-          const neck = shoulder + (height - shoulder) * (0.5 + random() * 0.3);
+        const stepped = height > 95;
+        const shoulder = stepped ? height * (0.42 + random() * 0.3) : height;
+        const neck = stepped ? shoulder + (height - shoulder) * (0.5 + random() * 0.3) : height;
+        const key = `${i},${j}`;
+        lotsByBlock.set(key, [...(lotsByBlock.get(key) ?? []), { x, z, w, d, shoulder, neck, height, look }]);
+        if (stepped) {
           add(x, z, w, d, 0, shoulder, look);
           add(x, z, w * 0.78, d * 0.78, shoulder, neck, look);
           add(x, z, w * 0.56, d * 0.56, neck, height, look);
@@ -171,18 +197,25 @@ function planCity(radius: number) {
 
   beacons.push(TOWER_TIP.x, TOWER_TIP.y + 0.5, TOWER_TIP.z, 0.1);
   boxes.sort((a, b) => b.z - a.z);
-  return { boxes, beacons };
+  return { boxes, beacons, plan: createPlan(lotsByBlock, radius) };
 }
 
 export function createCity(renderer: THREE.WebGLRenderer, noise: THREE.Texture, day: THREE.Texture, small: boolean, painted: Painted) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 1, 16000);
-  const uniforms = { uNoise: { value: noise }, uSun: { value: DUSK_SUN }, uTime: { value: 0 }, uScale: { value: 1 } };
-
-  const { boxes, beacons } = planCity(small ? 17 : 22);
+  const radius = small ? 17 : 22;
+  const { boxes, beacons, plan } = planCity(radius);
+  const hdr = createSky(renderer, noise, small);
+  const uniforms = {
+    uNoise: { value: noise }, uSun: { value: DUSK_SUN }, uTime: { value: 0 }, uScale: { value: 1 },
+    uSky: { value: hdr.texture }, uSoft: { value: hdr.soft },
+    uPlan: { value: plan }, uReach: { value: 620 }, uSteps: { value: 8 },
+    uMoon: { value: MOON }, uShade: { value: null as THREE.Texture | null }, uShadeMatrix: { value: new THREE.Matrix4() },
+    uMasonry: { value: painted.masonry.map }, uPanel: { value: painted.boards.map }, uAsphalt: { value: painted.asphalt.map }, uRoofing: { value: painted.roofing.map },
+  };
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const looks = new Float32Array(boxes.length * 4);
-  const towers = new THREE.InstancedMesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: facadeVertex, fragmentShader: facadeFragment }), boxes.length);
+  const towers = new THREE.InstancedMesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: facadeVertex, fragmentShader: facadeFragment(radius) }), boxes.length);
   const matrix = new THREE.Matrix4();
   boxes.forEach((box, i) => {
     matrix.makeScale(box.w, box.to - box.from, box.d).setPosition(box.x, (box.from + box.to) / 2, box.z);
@@ -201,10 +234,16 @@ export function createCity(renderer: THREE.WebGLRenderer, noise: THREE.Texture, 
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uSun;
-      uniform float uTime;
+      uniform float uTime, uReach;
+      uniform int uSteps;
+      uniform sampler2D uAsphalt;
       varying vec3 vWorld;
       ${noiseGLSL}
       ${skyGLSL}
+      ${hdrSkyGLSL}
+      ${windowsGLSL}
+      ${cityTraceGLSL(radius)}
+      ${moonGLSL}
       vec3 traffic(float across, float along, float road, float far) {
         vec3 sum = vec3(0.0);
         for (int i = 0; i < 4; i++) {
@@ -227,11 +266,40 @@ export function createCity(renderer: THREE.WebGLRenderer, noise: THREE.Texture, 
         float blur = max(fwidth(p.x), fwidth(p.y));
         float far = smoothstep(1.2, 5.0, blur);
         vec2 on = 1.0 - smoothstep(vec2(7.6), vec2(8.6) + blur, abs(across));
-        vec3 color = vec3(0.007, 0.008, 0.012);
         vec2 lamps = 0.5 + 0.5 * cos(p / 20.0 * 6.28318);
         lamps = mix(lamps * lamps, vec2(0.375), far);
         vec2 kerb = exp(-pow((abs(across) - 8.5) / 5.0, vec2(2.0)));
-        color += vec3(1.0, 0.50, 0.17) * (kerb.x * (0.10 + 0.42 * lamps.y) + kerb.y * (0.10 + 0.42 * lamps.x)) * 0.85;
+        vec3 lampLight = vec3(1.0, 0.50, 0.17) * (kerb.x * (0.10 + 0.42 * lamps.y) + kerb.y * (0.10 + 0.42 * lamps.x)) * 30.0;
+        vec3 n = vec3(0.0, 1.0, 0.0);
+        vec3 light = lampLight + skyLight(n) * 0.6 + MOONLIGHT * uMoon.y * moonShadow(vWorld, n) * 2.6;
+
+        // Asphalt on the carriageway, slabs on the pavement, both worn
+        vec3 worn = texture2D(uAsphalt, p / 12.0).rgb;
+        worn *= worn;
+        float carriage = max(on.x, on.y);
+        vec2 slab = abs(fract(p / 1.8) - 0.5);
+        float joints = 1.0 - 0.35 * step(0.475, max(slab.x, slab.y)) * (1.0 - smoothstep(0.1, 0.5, blur));
+        vec3 albedo = mix(vec3(0.42, 0.40, 0.38) * (0.5 + worn) * joints, worn * 0.62, carriage);
+        // Lane dashes and zebra crossings, wherever they are big enough to see
+        float crisp = 1.0 - smoothstep(0.25, 1.4, blur);
+        vec2 dash = step(abs(across), vec2(0.14 + blur * 0.5)) * step(0.5, fract(p.yx / 7.0));
+        float junction = on.x * on.y;
+        vec2 stripe = step(0.5, fract(p.yx / 1.3)) * step(9.4, abs(across)) * step(abs(across), vec2(12.4)) * on.yx;
+        albedo = mix(albedo, vec3(0.78, 0.76, 0.70), crisp * max((dash.x * on.x + dash.y * on.y) * (1.0 - junction), max(stripe.x, stripe.y)) * 0.8);
+        vec3 color = albedo * light * 0.32;
+
+        // Rain left standing on the road: puddles mirror the buildings and the sky by ray tracing
+        vec3 toRoad = vWorld - cameraPosition;
+        float away = length(toRoad);
+        float damp = smoothstep(0.42, 0.70, noise(vec3(p * 0.11, 4.0)) * 0.65 + noise(vec3(p * 0.45, 7.0)) * 0.35);
+        float wet = mix(0.22, 1.0, damp) * mix(0.35, 1.0, carriage);
+        vec3 incoming = toRoad / away;
+        float grazing = 0.04 + 0.96 * pow(1.0 - clamp(-incoming.y, 0.0, 1.0), 5.0);
+        float near = 1.0 - smoothstep(uReach * 1.1, uReach * 1.5, away);
+        if (near > 0.0) {
+          vec3 ripple = normalize(vec3((noise(vec3(p * 1.7, 1.0)) - 0.5) * 0.05, 1.0, (noise(vec3(p * 1.7, 5.0)) - 0.5) * 0.05));
+          color += traceCity(vWorld + vec3(0.0, 0.05, 0.0), reflect(incoming, ripple), 420.0, uSteps, 2.0 - damp) * (grazing + 0.10) * wet * near * 1.6;
+        }
         color += traffic(across.x, p.y, road.x, far) * on.x * (1.0 - on.y);
         color += traffic(across.y, p.x, road.y + 40.0, far) * on.y * (1.0 - on.x);
         float dist = length(vWorld - cameraPosition);
@@ -241,7 +309,7 @@ export function createCity(renderer: THREE.WebGLRenderer, noise: THREE.Texture, 
     `,
   }));
 
-  /* ── Sky with a low cloud ceiling catching the city's glow ── */
+  /* ── The HDR sky ── */
   const sky = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 24), new THREE.ShaderMaterial({
     uniforms,
     side: THREE.BackSide,
@@ -252,20 +320,12 @@ export function createCity(renderer: THREE.WebGLRenderer, noise: THREE.Texture, 
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uSun;
-      uniform float uTime;
       varying vec3 vDir;
-      ${noiseGLSL}
       ${skyGLSL}
+      ${hdrSkyGLSL}
       void main() {
         vec3 rd = normalize(vDir);
-        vec3 color = duskSky(rd, uSun, 1.0);
-        color = mix(cityAir(rd, uSun), color, smoothstep(-0.005, 0.10, rd.y));
-        float up = max(rd.y, 0.0);
-        vec2 q = rd.xz / (up + 0.10);
-        float cover = fbm(vec3(q * 1.5 + uTime * 0.006, 2.0));
-        cover = smoothstep(0.44, 0.78, cover) * smoothstep(0.015, 0.20, up);
-        vec3 lit = vec3(0.018, 0.021, 0.034) + vec3(0.075, 0.034, 0.022) * exp(-up * 6.0);
-        gl_FragColor = vec4(mix(color, lit, cover * 0.72), 1.0);
+        gl_FragColor = vec4(mix(cityAir(rd, uSun), textureLod(uSky, rd, 0.0).rgb, smoothstep(-0.02, 0.10, rd.y)), 1.0);
       }
     `,
   }));
@@ -311,21 +371,25 @@ export function createCity(renderer: THREE.WebGLRenderer, noise: THREE.Texture, 
   }));
   lights.frustumCulled = false;
 
-  const room = createRoom(renderer, day, small, painted);
+  const room = createRoom(renderer, day, small, painted, hdr);
 
-  const tower = createTower(uniforms);
-  scene.add(sky, streets, towers, tower, lights, room.group);
+  const tower = createTower(uniforms, radius);
+  scene.add(sky, streets, towers, tower.group, lights, room.group);
+
+  const shade = createMoonShade(renderer, [towers, ...tower.solids], small);
+  uniforms.uShade.value = shade.target.depthTexture;
+  uniforms.uShadeMatrix.value.copy(shade.matrix);
 
   const eye = FLOOR_Y + 1.75;
   const path = {
-    x: track([4.6, -330], [5, -270], [6, -90], [7, 14], [7.45, 1.2], [7.75, 0], [8, 0], [9, 0.35]),
-    y: track([4.6, 1250], [5, 760], [6, 410], [7, FLOOR_Y + 17], [7.45, eye + 2], [7.75, eye], [8, eye], [9, eye - 0.1]),
-    z: track([4.6, 1900], [5, 1380], [6, 760], [7, 215], [7.45, 46], [7.75, 9.5], [8, 5.2], [9, 3.2]),
-    lookX: track([4.6, 60], [5, 40], [6, 0], [7, 0], [9, 0]),
-    lookY: track([4.6, -200], [5, 80], [6, 205], [7, FLOOR_Y + 3], [7.45, FLOOR_Y + 2], [8, FLOOR_Y + 1.85], [9, FLOOR_Y + 1.8]),
-    lookZ: track([4.6, -300], [5, -300], [6, -120], [7, 0], [7.6, -6], [9, -6]),
-    fov: track([4.6, 58], [5, 50], [7, 42], [7.5, 56], [8, 54], [9, 50]),
-    roll: track([4.6, 0], [5, 3], [6, -2.5], [7, 0]),
+    x: track([2.6, -330], [3, -270], [3.5, -90], [4, 14], [4.25, 30], [4.55, 3], [4.78, 0], [9, 0]),
+    y: track([2.6, 1250], [3, 760], [3.5, 410], [4, FLOOR_Y + 17], [4.3, FLOOR_Y + 12], [4.6, eye + 2], [4.8, eye], [9, eye]),
+    z: track([2.6, 1900], [3, 1380], [3.5, 760], [4, 215], [4.32, 110], [4.6, 42], [4.8, 10], [4.94, 5.0], [9, 5.0]),
+    lookX: track([2.6, 60], [3, 40], [3.5, 0], [4, 0], [9, 0]),
+    lookY: track([2.6, -200], [3, 80], [3.5, 205], [4, FLOOR_Y + 3], [4.6, FLOOR_Y + 2], [4.94, FLOOR_Y + 1.85], [9, FLOOR_Y + 1.85]),
+    lookZ: track([2.6, -300], [3, -300], [3.5, -120], [4, 0], [4.7, -6], [9, -6]),
+    fov: track([2.6, 58], [3, 50], [4, 42], [4.62, 54], [9, 54]),
+    roll: track([2.6, 0], [3, 3], [3.5, -2.5], [4, 0]),
   };
   const look = new THREE.Vector3();
 
@@ -333,9 +397,12 @@ export function createCity(renderer: THREE.WebGLRenderer, noise: THREE.Texture, 
     scene,
     camera,
     room,
+    textures: [hdr.texture, plan, shade.target, ...Object.values(painted).flatMap(({ map, bumpMap }) => [map, bumpMap])],
+    /** Slower graphics chips trace shorter rays. */
+    simplify() { uniforms.uReach.value = 420; uniforms.uSteps.value = 5; },
     update(t: number, time: number, pointer: THREE.Vector2, dpr: number) {
       const portrait = camera.aspect < 1;
-      const inside = smoothstep(7.3, 7.9, t);
+      const inside = smoothstep(4.55, 4.88, t);
       const reach = (1 - inside) * 7 + 0.16;
       camera.position.set(path.x(t) + pointer.x * reach, path.y(t) + pointer.y * reach * 0.6, path.z(t) + (portrait ? inside * 1.2 : 0));
       look.set(path.lookX(t) + (portrait ? inside * 1.3 : 0), path.lookY(t), path.lookZ(t));
@@ -343,11 +410,11 @@ export function createCity(renderer: THREE.WebGLRenderer, noise: THREE.Texture, 
       camera.lookAt(look);
       camera.rotateZ(path.roll(t) * Math.PI / 180);
       camera.fov = path.fov(t) * (portrait ? 1 + 0.32 * inside : 1);
-      camera.near = 1 - 0.95 * smoothstep(7, 7.4, t);
+      camera.near = 1 - 0.95 * smoothstep(4.3, 4.6, t);
       camera.updateProjectionMatrix();
       uniforms.uTime.value = time;
       uniforms.uScale.value = dpr;
-      room.group.visible = t > 5.6;
+      room.group.visible = t > 3.3;
       room.arrange(portrait);
       room.update(time, inside);
     },

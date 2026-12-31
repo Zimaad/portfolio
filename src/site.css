@@ -291,19 +291,39 @@
   .home-page .contact-cta { text-shadow: none; }
 
   /* Stretches of the page that belong to the flight alone */
-  .flight-plunge { height: 460vh; }
+  .flight-plunge { height: 400vh; }
   .flight-arrival { height: 300vh; }
   @media (prefers-reduced-motion: reduce) {
     .flight-plunge,
     .flight-arrival { height: 100vh; }
   }
 
+  /* The FAQ is the most there is to read, so the penthouse steps back behind a soft dark veil */
+  .faq-section::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: rgb(5 6 10 / 0.72);
+    mask-image: linear-gradient(transparent, #000 12rem, #000 calc(100% - 12rem), transparent);
+  }
+  .faq-item { border-top: 1px solid rgb(255 255 255 / 0.24); }
+  .faq-item:last-child { border-bottom: 1px solid rgb(255 255 255 / 0.24); }
+  .faq-question { font-size: clamp(1.5rem, 2.2vw, 1.9rem); font-weight: 500; line-height: 1.2; }
+  .faq-text {
+    color: rgb(255 255 255 / 0.88);
+    font-size: 1.0625rem;
+    font-weight: 400;
+    line-height: 1.7;
+  }
+
   /* ── Hero ────────────────────────────────── */
 
   .cinematic-hero {
     position: relative;
-    height: 380vh;
-    height: 380svh;
+    height: 220vh;
+    height: 220svh;
     color: #fff;
   }
   .hero-frame {

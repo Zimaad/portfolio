@@ -24,7 +24,13 @@ export function createTerrace(kit: Kit) {
   /* ── Decking ── */
   const planks: THREE.Matrix4[] = [];
   for (let z = start + 0.08; z < edge; z += 0.16) planks.push(matrix.clone().makeTranslation(0, -0.025, z));
-  many(new THREE.BoxGeometry(HALF * 2, 0.04, 0.147), mats.decking, planks);
+  // From a distance the planks close up: gaps finer than a pixel would crawl as dots
+  const boards = mats.decking.clone();
+  boards.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+      transformed.z += sign(position.z) * 0.0065 * smoothstep(10.0, 26.0, -(modelViewMatrix * instanceMatrix * vec4(position, 1.0)).z);`);
+  };
+  many(new THREE.BoxGeometry(HALF * 2, 0.04, 0.147), boards, planks);
   box(HALF * 2, 0.02, TERRACE, mats.decking, 0, -0.026, start + TERRACE / 2, group);
   for (const s of [-1, 1]) box(HALF - 6, 0.03, ROOM.depth, mats.decking, s * (HALF + 6) / 2, -0.03, 0, group);
 
@@ -52,10 +58,11 @@ export function createTerrace(kit: Kit) {
   }
   const clock = { value: 0 };
   const water = new THREE.Mesh(new THREE.PlaneGeometry(long, across).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms: { uTime: clock },
+    uniforms: { uTime: clock, uSky: kit.bake.uniforms.uSky },
     vertexShader: 'varying vec2 vAt; varying vec3 vWorld; void main() { vAt = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */ `
       uniform float uTime;
+      uniform samplerCube uSky;
       varying vec2 vAt;
       varying vec3 vWorld;
       void main() {
@@ -66,11 +73,15 @@ export function createTerrace(kit: Kit) {
           p += vec2(sin(p.y * 1.3 + t), cos(p.x * 1.2 - t * 0.8)) * 0.55;
           web += abs(sin(p.x * 1.1) * cos(p.y * 1.2));
         }
-        web = pow(1.0 - web / 3.0, 3.0);
+        // Ripples too fine to see from here settle to their average, instead of glittering
+        float fine = 1.0 - smoothstep(0.05, 0.22, max(fwidth(vAt.x), fwidth(vAt.y)));
+        web = mix(0.12, pow(1.0 - web / 3.0, 3.0), fine);
         float lamp = exp(-pow(abs(abs(vAt.y) - 1.8) * 1.3, 2.0));
         vec3 color = mix(vec3(0.010, 0.10, 0.13), vec3(0.03, 0.42, 0.46), 0.35 + 0.45 * lamp) + vec3(0.25, 0.75, 0.72) * web * 0.7;
-        float graze = pow(1.0 - abs(normalize(cameraPosition - vWorld).y), 4.0);
-        gl_FragColor = vec4(mix(color, vec3(0.16, 0.10, 0.12), graze * 0.6), 1.0);
+        vec3 view = normalize(vWorld - cameraPosition);
+        vec3 ripple = normalize(vec3(sin(p.x * 1.7 + t) * 0.045 * fine, 1.0, cos(p.y * 1.9 - t) * 0.045 * fine));
+        float graze = 0.03 + 0.97 * pow(1.0 - abs(view.y), 5.0);
+        gl_FragColor = vec4(mix(color, min(textureLod(uSky, reflect(view, ripple), 2.5).rgb * 1.3, vec3(0.9)), graze), 1.0);
       }
     `,
   }));

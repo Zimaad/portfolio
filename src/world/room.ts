@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import { CEILING, FLOOR, LEFT, REAR, RIGHT, createBake, softenShadows } from './bake';
 import { createChair } from './chair';
-import { createComforts } from './comforts';
+import { createComforts, globeSpots } from './comforts';
 import { fuse } from './fuse';
+import { lampMaterial, roundNormals } from './lamp';
 import * as surfaces from './surfaces';
+import type { HdrSky } from './sky';
 import { createTerrace } from './terrace';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -71,7 +75,7 @@ const screen = () => surfaces.canvasTexture(1536, 640, c => {
 });
 
 /** Materials and shorthand for building things, shared by the room, its furnishings and the terrace. */
-function createKit(renderer: THREE.WebGLRenderer, painted: surfaces.Painted) {
+function createKit(renderer: THREE.WebGLRenderer, painted: surfaces.Painted, sky: HdrSky, small: boolean) {
   const group = new THREE.Group();
   group.position.y = FLOOR_Y;
 
@@ -94,11 +98,12 @@ function createKit(renderer: THREE.WebGLRenderer, painted: surfaces.Painted) {
 
   const material = (color: number, roughness: number, metalness = 0, extra: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: environment, envMapIntensity: 0.55, ...extra });
-  const glow = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
+  const glow = lampMaterial;
 
   const { timber, limewash, boards, hide, weave } = painted;
-  const plaster = material(0x8d857c, 0.95, 0, { ...surfaces.scaled(limewash, 4.2, 1.7), bumpScale: 1.6 });
-  const ceiling = material(0x7d766e, 0.95, 0, { ...surfaces.scaled(limewash, 3, 4), bumpScale: 0.15 });
+  const bake = createBake(sky, globeSpots(), FLOOR_Y, small);
+  const plaster = bake.wear(material(0x8d857c, 0.95, 0, { ...surfaces.scaled(limewash, 4.2, 1.7), bumpScale: 1.6 }), RIGHT);
+  const ceiling = bake.wear(material(0x7d766e, 0.95, 0, { ...surfaces.scaled(limewash, 3, 4), bumpScale: 0.15 }), CEILING);
   const concrete = material(0x85807b, 0.86, 0, { ...surfaces.scaled(boards, 1 / 2.6, 1 / 2.6), bumpScale: 3 });
   const walnut = material(0x6b4830, 0.5, 0, { ...timber, bumpScale: 0.8 });
   const oak = material(0xa58260, 0.6, 0, { ...surfaces.scaled(timber, 0.12, 2), bumpScale: 1 });
@@ -118,7 +123,7 @@ function createKit(renderer: THREE.WebGLRenderer, painted: surfaces.Painted) {
     return mesh;
   };
   const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D, radius = 0) =>
-    add(radius ? new RoundedBoxGeometry(w, h, d, 3, radius) : new THREE.BoxGeometry(w, h, d), mat, x, y, z, parent);
+    add(radius ? new RoundedBoxGeometry(w, h, d, 3, radius) : mat.userData.lamp ? roundNormals(new THREE.BoxGeometry(w, h, d)) : new THREE.BoxGeometry(w, h, d), mat, x, y, z, parent);
   const rod = (r: number, h: number, mat: THREE.Material, x: number, y: number, z: number, parent?: THREE.Object3D, r2 = r) =>
     add(new THREE.CylinderGeometry(r2, r, h, 24), mat, x, y, z, parent);
 
@@ -146,18 +151,26 @@ function createKit(renderer: THREE.WebGLRenderer, painted: surfaces.Painted) {
     linen: material(0xa89a88, 0.95, 0, { ...surfaces.scaled(weave, 2, 1), bumpScale: 1.4 }),
     knit: material(0xe0cfb4, 1, 0, { ...surfaces.scaled(weave, 0.35, 0.35), bumpScale: 5 }),
     shag: material(0xb8a78f, 1, 0, { ...surfaces.scaled(weave, 5, 5), bumpScale: 6 }),
+    // The same surfaces indoors, lit by the path tracer
+    roundRug: bake.wear(material(0xb8a78f, 1, 0, { ...surfaces.scaled(weave, 5, 5), bumpScale: 6 }), FLOOR),
+    castWall: bake.wear(material(0x85807b, 0.86, 0, { ...surfaces.scaled(boards, 1 / 2.6, 1 / 2.6), bumpScale: 3 }), REAR),
+    panelling: bake.wear(material(0x6b4830, 0.5, 0, { ...timber, bumpScale: 0.8 }), LEFT),
+    slats: bake.wear(material(0xa58260, 0.6, 0, { ...surfaces.scaled(timber, 0.12, 2), bumpScale: 1 }), LEFT),
     drape: material(0x8a6a50, 0.95, 0, { ...surfaces.scaled(weave, 3, 9), bumpScale: 1, side: THREE.DoubleSide }),
     wheat: material(0xc49a62, 0.95, 0, { ...surfaces.scaled(weave, 1.5, 0.6), bumpScale: 4 }),
     bark: material(0x4a3323, 0.95, 0, { ...timber, bumpScale: 5 }),
     decking: material(0x8a6446, 0.7, 0, { ...surfaces.scaled(timber, 14, 1), bumpScale: 1 }),
   };
-  return { group, environment, material, glow, add, box, rod, random, leafGeometry, mats, shine: surfaces.shine() };
+  return { group, environment, material, glow, add, box, rod, random, leafGeometry, mats, bake, shine: surfaces.shine() };
 }
 
-export function createRoom(renderer: THREE.WebGLRenderer, day: THREE.Texture, small: boolean, painted: surfaces.Painted) {
-  const kit = createKit(renderer, painted);
+export function createRoom(renderer: THREE.WebGLRenderer, day: THREE.Texture, small: boolean, painted: surfaces.Painted, sky: HdrSky) {
+  RectAreaLightUniformsLib.init();
+  softenShadows();
+  const kit = createKit(renderer, painted, sky, small);
   const { group, environment, material, glow, add, box, rod, random, leafGeometry } = kit;
-  const { plaster, ceiling, concrete, walnut, oak, black, brass, leather, fabric, cream } = kit.mats;
+  const { bake } = kit;
+  const { plaster, ceiling, castWall, panelling, walnut, oak, black, brass, leather, fabric, cream } = kit.mats;
   const { weave } = painted;
   const { width, depth, height } = ROOM;
   const backZ = -depth / 2;
@@ -165,13 +178,13 @@ export function createRoom(renderer: THREE.WebGLRenderer, day: THREE.Texture, sm
 
   /* ── Shell ── */
   const planks = surfaces.scaled(painted.parquet, width / 2.9, depth / 2.9);
-  const boardsFloor = add(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), material(0xffffff, 0.36, 0, { ...planks, bumpScale: 1.6, envMapIntensity: 0.75 }), 0, 0, 0);
+  const boardsFloor = add(new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), bake.wear(material(0xffffff, 0.27, 0, { ...planks, bumpScale: 1.6 }), FLOOR, true), 0, 0, 0);
   box(width, 0.1, depth, ceiling, 0, height + 0.05, 0);
   box(0.1, height, depth, plaster, width / 2 - 0.05, height / 2, 0);
-  box(0.1, height, depth, walnut, -width / 2 + 0.05, height / 2, 0);
+  box(0.1, height, depth, panelling, -width / 2 + 0.05, height / 2, 0);
 
   // Timber slats along the left wall
-  const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, height, 0.055), oak, 104);
+  const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, height, 0.055), kit.mats.slats, 104);
   const at = new THREE.Matrix4();
   for (let i = 0; i < 104; i++) slats.setMatrixAt(i, at.makeTranslation(-width / 2 + 0.135, height / 2, backZ + 0.12 + i * 0.139));
   slats.receiveShadow = true;
@@ -193,7 +206,7 @@ export function createRoom(renderer: THREE.WebGLRenderer, day: THREE.Texture, sm
   const hole = new THREE.Path();
   hole.absarc(0, centre, radius, 0, Math.PI * 2, true);
   wall.holes.push(hole);
-  add(new THREE.ExtrudeGeometry(wall, { depth: 0.55, bevelEnabled: false, curveSegments: 96 }), concrete, 0, 0, backZ);
+  add(new THREE.ExtrudeGeometry(wall, { depth: 0.55, bevelEnabled: false, curveSegments: 96 }), castWall, 0, 0, backZ);
   add(new THREE.TorusGeometry(radius + 0.02, 0.07, 20, 128), brass, 0, centre, backZ + 0.55);
   add(new THREE.TorusGeometry(radius + 0.2, 0.014, 10, 128), glow(WARM, 4.5), 0, centre, backZ + 0.565);
 
@@ -257,7 +270,7 @@ export function createRoom(renderer: THREE.WebGLRenderer, day: THREE.Texture, sm
   group.add(chair);
 
   /* ── Rug ── */
-  box(5.4, 0.025, 3.7, material(0xffffff, 1, 0, { ...painted.rug, bumpScale: 5 }), 0, 0.0125, -3.2);
+  box(5.4, 0.025, 3.7, bake.wear(material(0xffffff, 1, 0, { ...painted.rug, bumpScale: 5 }), FLOOR), 0, 0.0125, -3.2);
 
   /* ── Left: low shelf, books, a record leaning on the wall ── */
   const shelf = new THREE.Group();
@@ -382,13 +395,6 @@ export function createRoom(renderer: THREE.WebGLRenderer, day: THREE.Texture, sm
     can.rotation.x = 0.5;
   }
 
-  /* ── Contact shadows ── */
-  const smudge = new THREE.MeshBasicMaterial({ map: surfaces.contactShadow(), transparent: true, depthWrite: false, opacity: 0.75 });
-  for (const [x, z, w, d, y] of [[0, -4.7, 4, 1.9, 0.028], [0.62, -3.45, 1.1, 1.1, 0.029], [4.35, -2.9, 1.8, 1.7, 0.033], [-4.15, -6.05, 1.1, 1.1, 0.004], [5.2, -4, 0.7, 0.7, 0.005], [4.2, -3.95, 0.6, 0.6, 0.005], [-3.72, -1.75, 1.9, 3.6, 0.005], [-2, -1.75, 1.6, 1.6, 0.03], [3.02, -2.6, 0.95, 0.95, 0.033], [-4.45, 0.35, 0.8, 0.8, 0.005], [-width / 2 + 0.6, -3.4, 1.5, 5, 0.004]]) {
-    const patch = add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), smudge, x, y, z, group, false);
-    patch.renderOrder = 0.5;
-  }
-
   // Plant
   const plant = new THREE.Group();
   plant.position.set(-4.15, 0, -6.05);
@@ -420,22 +426,44 @@ export function createRoom(renderer: THREE.WebGLRenderer, day: THREE.Texture, sm
   key.shadow.radius = 5;
   const reading = new THREE.PointLight(0xffa35c, 11, 8, 2);
   reading.position.set(5.0, 1.86, -4.0);
-  const cove = new THREE.PointLight(0xffc592, 30, 12, 1.8);
-  cove.position.set(-3.9, 3.5, -2.4);
+  // Planar lights for the furniture. The walls, floor and ceiling get theirs from the path tracer.
+  const planar = (color: number, power: number, w: number, h: number, from: [number, number, number], to: [number, number, number]) => {
+    const light = new THREE.RectAreaLight(color, power, w, h);
+    light.position.set(...from);
+    light.lookAt(...to);
+    return light;
+  };
+  const cove = planar(0xffd2a4, 3.4, 2.2, 10, [-4.2, 4.6, -1.4], [-4.0, 0, -1.4]);
+  const window = planar(0xffc4b4, 0.9, 3.4, 3.4, [0, 2.36, backZ + 0.6], [0, 2.1, 0]);
   const front = new THREE.PointLight(0xffcb9c, 30, 13, 1.8);
   front.position.set(1.7, 3.7, 3.4);
-  const fireLight = new THREE.PointLight(0xff7a30, 20, 9, 1.8);
-  fireLight.position.set(4.0, 0.75, -5.5);
+  const fireLight = planar(0xff7a30, 21, 1.7, 0.5, [4.12, 0.66, backZ + 1.07], [4.05, 0.62, 0]);
   const lights = [key, reading, cove].map(light => ({ light, power: light.intensity }));
-  group.add(key, key.target, reading, cove, front, fireLight, new THREE.HemisphereLight(0x68707f, 0x33241a, 1.0));
+  group.add(key, key.target, reading, cove, window, front, fireLight, new THREE.HemisphereLight(0x68707f, 0x33241a, 0.55));
 
   const comforts = createComforts(kit);
   const terrace = createTerrace(kit);
-  fuse(group, [display, globe, bat, glass], [boardsFloor.material as THREE.Material, plaster, ceiling, concrete]);
+  fuse(group, [display, globe, bat, glass], [boardsFloor.material as THREE.Material, plaster, ceiling, castWall]);
   slats.renderOrder = 0.4;
+  let captured: THREE.WebGLRenderTarget | null = null;
 
   return {
     group,
+    /** Path-traces the light on the shell, then lets every shiny thing mirror the finished room. */
+    async bake(scene: THREE.Scene, stopped: () => boolean) {
+      await bake.trace(renderer, key, stopped);
+      if (stopped()) return;
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const seen = pmrem.fromScene(scene, 0.01, 0.1, 9000, { position: new THREE.Vector3(0.4, FLOOR_Y + 1.7, -0.6) });
+      pmrem.dispose();
+      group.traverse(object => {
+        for (const mat of [(object as THREE.Mesh).material].flat()) {
+          if (mat instanceof THREE.MeshStandardMaterial && mat.envMap === environment) mat.envMap = seen.texture;
+        }
+      });
+      captured = seen;
+    },
+    dispose() { captured?.dispose(); bake.target.dispose(); },
     /** Tall screens see less of the back wall, so the emblem hangs closer to the window. */
     arrange(portrait: boolean) {
       bat.position.x = portrait ? 3.12 : 4.12;
@@ -454,7 +482,11 @@ export function createRoom(renderer: THREE.WebGLRenderer, day: THREE.Texture, sm
       front.distance = 26 - 13 * inside;
       terrace.group.visible = inside < 0.999;
       if (inside < 0.999) terrace.update(time);
-      fireLight.intensity = 20 * comforts.update(time) * (1 + 2 * (1 - inside));
+      // The fire dances indoors, but seen from outside its light holds steady, or the whole penthouse would pulse
+      const flicker = 1 + (comforts.update(time) - 1) * inside;
+      fireLight.intensity = 21 * flicker * (1 + 2 * (1 - inside));
+      bake.uniforms.uFlicker.value = flicker;
+      bake.uniforms.uBoost.value = 1.15 + 2.4 * (1 - inside);
     },
   };
 }

@@ -2,15 +2,13 @@
  * The flight, in "stages". Scroll position is mapped to a single number `t`, and every
  * camera move, crossfade and dimming curve in the world is keyed against it.
  *
- *   0 → 1  hero: night side of Earth, sunrise on the limb
- *   1 → 2  about: over to the day side
- *   2 → 3  services: across the Americas and back into the dark
- *   3 → 4  work: low orbit, following the sunset
- *   4 → 5  plunge: through the clouds, out above the city
- *   5 → 6  process: gliding down over the skyline
- *   6 → 7  faq: closing in on the tower with one floor lit
- *   7 → 8  arrival: through the window
- *   8 → 9  contact: inside the room
+ *   0 → 1  hero: night side of Earth, sunset ahead on the limb
+ *   1 → 2  about: low orbit, chasing the sunset
+ *   2 → 3  plunge: through the clouds, out above the city
+ *   3 → 4  services: gliding down over the skyline to the tower with one floor lit
+ *   4 → 5  arrival: an arc in towards the tower, over the terrace and through the glass
+ *   5 → 8  work, process, faq: holding one steady view of the penthouse
+ *   8 → 9  contact: the same view, brighter
  */
 export const LAST_STAGE = 9;
 

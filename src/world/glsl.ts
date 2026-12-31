@@ -56,6 +56,7 @@ export const skyGLSL = /* glsl */ `
   }
   /** What distant parts of the city fade into. */
   vec3 cityAir(vec3 rd, vec3 sun) {
-    return duskSky(vec3(rd.x, 0.085, rd.z), sun, 1.0) * 0.85 + vec3(0.010, 0.009, 0.012);
+    vec3 across = normalize(vec3(rd.x, 0.05, rd.z));
+    return duskSky(vec3(rd.x, 0.085, rd.z), sun, 1.0) * 0.72 + vec3(0.008, 0.009, 0.014) + vec3(0.21, 0.068, 0.028) * pow(max(dot(across, sun), 0.0), 14.0) * smoothstep(0.15, 1.0, length(rd.xz));
   }
 `;

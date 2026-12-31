@@ -36,7 +36,7 @@ export default function Experience() {
   const revealRef = useReveal();
 
   return (
-    <section id="services" data-stage="2" ref={revealRef} className="section-shell services-section">
+    <section id="services" data-stage="3" ref={revealRef} className="section-shell services-section">
       <div className="max-w-screen-xl mx-auto">
         <div className="mb-20 reveal">
           <p className="geist text-[10px] tracking-[0.2em] text-primary mb-4">02 / SERVICES</p>
